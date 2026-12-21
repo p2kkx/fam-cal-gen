@@ -1,6 +1,8 @@
 import { loadProject, saveProject } from "./store.js";
 import { render, onStatus } from "./render.js";
 import { projectSection } from "./editors/project.js";
+import { holidaySection } from "./editors/holidays.js";
+import { closingSection } from "./editors/closing.js";
 
 export const PAGES = ["cover", ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"))];
 const PAGE_LABEL = ["Cover", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -49,6 +51,9 @@ async function main() {
   onStatus.handler = ({ text }) => { $("status").textContent = text; };
   state.project = await loadProject();
   registerSection(projectSection);
+  registerSection(holidaySection);
+  registerSection(closingSection);
+  window.calGen = { state };  // handle for the browser tests
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));

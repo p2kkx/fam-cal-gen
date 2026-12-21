@@ -18,3 +18,11 @@ button { font: inherit; padding: 5px 12px; cursor: pointer; }
 button.primary { background: #3b7fc4; color: #fff; border: 0; border-radius: 4px; padding: 7px 14px; }
 button:disabled { opacity: .5; cursor: default; }
 #preview { flex: 1; border: 0; width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th { text-align: left; font-weight: 600; padding: 2px 4px; }
+td { padding: 2px 2px; }
+td input[type=text], td input[type=date], td select { width: 100%; padding: 3px; font: inherit; }
+td.resolved { white-space: nowrap; color: #555; }
+td button { padding: 1px 6px; }
+.invalid { outline: 2px solid #d1353a; }
+.hint { color: #666; font-size: 12px; margin: 4px 0 8px; }

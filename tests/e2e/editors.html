@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>editors</title><pre id="out">running</pre>
+<iframe id="app" style="width:1200px;height:800px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument;
+const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles: true }));
+const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.textContent === name).click();
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready", 120000);
+  const app = () => frame.contentWindow.calGen.state.project;
+
+  // holidays: add a fixed-date entry
+  open("Holidays");
+  const n = app().holidays.length;
+  await until(() => doc().querySelectorAll("#holidays tbody tr").length === n, "holiday rows");
+  doc().getElementById("add-holiday").click();
+  const row = await until(() => doc().querySelectorAll("#holidays tbody tr")[n], "new row");
+  const [name, , kind, value] = row.querySelectorAll("input, select");
+  name.value = "Test day"; fire(name);
+  value.value = "12-24"; fire(value);
+  await until(() => app().holidays[n]?.name === "Test day" && app().holidays[n].fixed === "12-24", "holiday saved");
+  await until(() => /24 Dec 2027|24 Dec 2026/.test(row.querySelector(".resolved").textContent), "resolved date");
+  value.value = "02-30"; fire(value);
+  await until(() => value.classList.contains("invalid"), "invalid marked");
+  if (app().holidays[n].fixed !== "12-24") throw new Error("invalid value was saved");
+
+  // closing days: add a range across the year boundary
+  open("Closing days");
+  const m = app().closing_days.length;
+  doc().getElementById("add-closing").click();
+  const crow = await until(() => doc().querySelectorAll("#closing tbody tr")[m], "closing row");
+  const [cname, from, to] = crow.querySelectorAll("input");
+  cname.value = "Winter break"; fire(cname);
+  from.value = "2026-12-24"; fire(from);
+  to.value = "2027-01-06"; fire(to);
+  await until(() => { const c = app().closing_days[m]; return c && c.from === "2026-12-24" && c.to === "2027-01-06"; }, "range saved");
+  to.value = "2026-12-24"; fire(to);
+  await until(() => app().closing_days[m].date === "2026-12-24" && !("from" in app().closing_days[m]), "single day collapses to {date}");
+
+  // year: switch to "next"
+  open("Project");
+  const next = doc().getElementById("project-next");
+  next.checked = true; fire(next, "change");
+  await until(() => app().year === "next", "year next");
+  document.getElementById("out").textContent = "PASS editors";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

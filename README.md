@@ -13,5 +13,5 @@ Browser version of cal-gen: edit all calendar inputs and render the print PDF, n
 
 ## Tests
 
-`python3 -m unittest discover tests`, `node --test tests/`, and browser tests via
+`python3 -m unittest discover tests`, `node --test tests/*.test.js`, and browser tests via
 `node tests/browser.mjs <url>` (needs `chromium`; pages write `PASS`/`FAIL` into `#out`).
