@@ -1,4 +1,8 @@
 // IndexedDB persistence: one project per browser (key "project") and the photo blobs (store "photos").
+export const DEFAULT_COLORS = {  // same as render_core.py
+  weekdays: ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8E"],
+  bubbles: { kita: "#D3D9E3", holiday: "#F5A98A", other: "#B3D0F0" },
+};
 const DB = "cal-gen-web";
 const open = () => new Promise((resolve, reject) => {
   const r = indexedDB.open(DB, 1);
@@ -21,7 +25,7 @@ const json = async p => (await fetch(new URL("../" + p, import.meta.url))).json(
 
 export async function defaultProject() {
   const [cal, common, kita, scenes] = await Promise.all(["defaults/calendar.json", "defaults/common_holiday.json", "defaults/kita_holiday.json", "default_scenes.json"].map(json));
-  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, holidays: common.holidays, closing_days: kita.closing_days, img: { images: {} }, scenes, slots: {}, photos: {} };
+  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, colors: structuredClone(DEFAULT_COLORS), holidays: common.holidays, closing_days: kita.closing_days, img: { images: {} }, scenes, slots: {}, photos: {} };
 }
 
 export async function loadProject() {

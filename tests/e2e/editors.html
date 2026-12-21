@@ -16,14 +16,14 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   await until(() => doc().querySelectorAll("#holidays tbody tr").length === n, "holiday rows");
   doc().getElementById("add-holiday").click();
   const row = await until(() => doc().querySelectorAll("#holidays tbody tr")[n], "new row");
-  const [, name, , , value] = row.querySelectorAll("input, select");
+  const [, name, , date] = row.querySelectorAll("input");
+  for (const gone of ["Regel", "Wert"]) if ([...doc().querySelectorAll("#holidays th")].some(th => th.textContent === gone)) throw new Error("column still there: " + gone);
+  if (doc().querySelectorAll("#holidays tbody tr:not(:last-child) button").length) throw new Error("standard entries must not have a delete button");
   name.value = "Test day"; fire(name);
-  value.value = "12-24"; fire(value);
-  await until(() => app().holidays[n]?.name === "Test day" && app().holidays[n].fixed === "12-24", "holiday saved");
-  await until(() => /24\. Dez/.test(row.querySelector(".resolved").textContent), "resolved date");
-  value.value = "02-30"; fire(value);
-  await until(() => value.classList.contains("invalid"), "invalid marked");
-  if (app().holidays[n].fixed !== "12-24") throw new Error("invalid value was saved");
+  date.value = "2027-12-24"; fire(date, "change");
+  await until(() => app().holidays[n]?.name === "Test day" && app().holidays[n].fixed === "12-24" && app().holidays[n].custom, "custom holiday saved with a yearly date");
+  row.querySelector("button").click();
+  await until(() => app().holidays.length === n, "custom entry deleted");
 
   // closing days: add a range across the year boundary
   open("Schließtage");
@@ -50,6 +50,15 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   state.value = "DE-BY"; fire(state, "change");
   await until(() => app().holiday_source?.state === "DE-BY" && app().holidays.some(h => h.name === "Friedensfest" && h.date === "2027-08-08"), "holidays loaded for Bayern");
   open("Projekt");
+  // colours live in the first tab
+  const day0 = await until(() => doc().querySelector('input[data-day="0"]'), "weekday colour inputs");
+  day0.value = "#00ff00"; fire(day0);
+  await until(() => app().colors?.weekdays[0] === "#00ff00", "weekday colour saved");
+  const bubble = doc().querySelector('input[data-bubble="holiday"]');
+  bubble.value = "#112233"; fire(bubble);
+  await until(() => app().colors.bubbles.holiday === "#112233", "bubble colour saved");
+  doc().getElementById("reset-colors").click();
+  await until(() => app().colors.weekdays[0] === "#EE8A1E" && app().colors.bubbles.holiday === "#F5A98A", "colours reset");
   const year = doc().getElementById("project-year");
   year.value = "2028"; fire(year);
   await until(() => app().year === 2028, "year changed");

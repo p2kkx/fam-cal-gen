@@ -25,11 +25,11 @@ export const zipFiles = async files => new Blob([(await call({ type: "zip", file
 export const unzipBlob = async blob => (await call({ type: "unzip", bytes: new Uint8Array(await blob.arrayBuffer()) })).files;
 
 /** PDF of `pages`. Previews (final = false) resolve with null when a newer preview was requested meanwhile; final renders never do. */
-export function render(project, pages, { files, clearImg, final = false } = {}) {
+export function render(project, pages, { files, clearImg, final = false, preview = false } = {}) {
   const id = ++nextId;
   if (!final) latest = id;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject, final });
-    worker.postMessage({ id, project, pages, files, clearImg });
+    worker.postMessage({ id, project, pages, files, clearImg, preview });
   });
 }

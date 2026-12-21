@@ -36,6 +36,7 @@ function season(s) {
     else if (k === "clouds") check(int(v, 0, 50));
     else if (k === "decoration_count") check(int(v, 0, 1000));
     else if (k === "sun") check(typeof v === "boolean");
+    else if (k === "crop") { check(isObj(v)); for (const [ck, cv] of Object.entries(v)) check(["rotate", "zoom", "offset_x", "offset_y"].includes(ck) && num(cv, -360, 360)); }
     else if (k === "image") check(typeof v === "string" && /^bg_(winter|spring|summer|autumn)$/.test(v));
     else if (k === "seed") check(v === null || int(v, 0, 2 ** 31));
     else fail();
@@ -66,6 +67,10 @@ export function validateProject(p) {
         else fail();
       }
     }
+  }
+  if (p.colors !== undefined) {
+    check(isObj(p.colors) && Array.isArray(p.colors.weekdays) && p.colors.weekdays.length === 7 && p.colors.weekdays.every(colour));
+    check(isObj(p.colors.bubbles) && Object.keys(p.colors.bubbles).sort().join() === "holiday,kita,other" && Object.values(p.colors.bubbles).every(colour));
   }
   if (p.print !== undefined) { check(isObj(p.print)); for (const [k, v] of Object.entries(p.print)) check(["bleed_mm", "binding_mm", "jpeg_quality", "min_dpi"].includes(k) && num(v, 0, 1000)); }
   if (p.state !== undefined) check(typeof p.state === "string" && /^DE-[A-Z]{2}$/.test(p.state));

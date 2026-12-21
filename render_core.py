@@ -12,11 +12,14 @@ import random
 from datetime import date, timedelta
 
 from PIL import Image, ImageOps
+from reportlab import rl_config
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+rl_config.useA85 = 0  # ASCII85 for image streams is pure Python (very slow, +25 % size); binary streams are valid PDF
 
 MM = 72 / 25.4
 PAGE_W, PAGE_H = 297 * MM, 420 * MM  # final (trimmed) size, DIN A3
@@ -27,6 +30,7 @@ PHOTO_ASPECT = PHOTO_W / PHOTO_H
 COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED  # cover image incl. bleed
 COVER_ASPECT = COVER_W / COVER_H
 JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
+PREVIEW = False  # fast, low resolution rendering for the editor preview (set by render_pdf)
 DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
 
 
@@ -46,6 +50,13 @@ COL = ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8
 
 # day bubble colours: Kita closing day grey-blue, public holiday orange-red, other notable day blue
 BUBBLE = {"kita": "#D3D9E3", "holiday": "#F5A98A", "other": "#B3D0F0"}
+DEFAULT_COLORS = {"weekdays": list(COL), "bubbles": dict(BUBBLE)}
+
+
+def set_colors(colors):
+    """Weekday column colours (Mo..So, also the letters of the title) and day bubble colours; edited in place."""
+    COL[:] = colors["weekdays"]
+    BUBBLE.update(colors["bubbles"])
 
 SEASONS = {}  # season: (label, main colour, dark colour, light background); filled from the scenes by set_scenes()
 SCENES = {}
@@ -240,7 +251,7 @@ def draw_art(c, month, x, y, w, h, season, gh=0.35):
     c.clipPath(p, stroke=0, fill=0)
     bg = os.path.join(BG_ROOT, f"{season}.jpg")
     if sc.get("image") and os.path.exists(bg):  # an uploaded background replaces the drawn scene
-        draw_pil(c, load_crop(bg, w / h, 1800, {}), x, y, w, h)
+        draw_pil(c, load_crop(bg, w / h, 1800, sc.get("crop") or {}), x, y, w, h)  # crop: rotate/zoom/offset like photos
         c.restoreState()
         return
     sky, ground = sc["sky"], sc["ground"]
@@ -312,7 +323,12 @@ def crop_box(iw, ih, aspect, zoom=1, off_x=0, off_y=0):
 def load_crop(path, aspect, max_px=1800, adjust=None):
     """The image cropped to `aspect` as a PIL image (img.json settings applied), at most max_px wide/high."""
     a = image_adjust(path) if adjust is None else adjust
-    pil = ImageOps.exif_transpose(Image.open(path)).convert("RGB")  # honour camera rotation
+    if PREVIEW:
+        max_px = min(max_px, 700 if max_px <= 1800 else 1400)
+    img = Image.open(path)
+    if PREVIEW:
+        img.draft("RGB", (max_px, max_px))  # JPEG: decode at a reduced size, much faster
+    pil = ImageOps.exif_transpose(img).convert("RGB")  # honour camera rotation
     if a.get("rotate"):
         pil = pil.rotate(-a["rotate"], expand=True)  # img.json: clockwise
     box = crop_box(*pil.size, aspect, a.get("zoom", 1), a.get("offset_x", 0), a.get("offset_y", 0))
@@ -624,14 +640,21 @@ def closed_kita_icon(c, x, y, s):
     c.restoreState()
 
 
-def render_pdf(project, pages, img_root):
-    """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README)."""
-    global IMG, BG_ROOT
+def render_pdf(project, pages, img_root, preview=False):
+    """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README).
+
+    preview=True renders with small images and lower JPEG quality (several times faster, for the editor)."""
+    global IMG, BG_ROOT, PREVIEW
     IMG = project.get("img") or {"images": {}}
     BG_ROOT = os.path.join(img_root, "_bg")
     set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
     set_print(project.get("print"))
+    PREVIEW = preview
+    if preview:
+        global JPEG_QUALITY
+        JPEG_QUALITY = 70
+    set_colors(project.get("colors") or DEFAULT_COLORS)  # never keep the colours of an earlier render
     f_reg, f_bold = fonts()
     ev = events_for(year, project["holidays"], project["closing_days"])
     buf = io.BytesIO()

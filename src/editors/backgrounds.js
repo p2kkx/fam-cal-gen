@@ -1,7 +1,8 @@
 // Editor for the season scenes (scenes.json): colours, trees, clouds, sun, decoration, seed, cover background.
 import { esc } from "../dom.js";
-import { putPhoto, getPhoto, deletePhoto } from "../store.js";
+import { putPhoto, deletePhoto } from "../store.js";
 import { workingCopy } from "../photos/work.js";
+import { mountCrop } from "../photos/crop.js";
 
 const SEASON_NAMES = { winter: "Winter", spring: "Frühling", summer: "Sommer", autumn: "Herbst" };
 const SEASON_MONTH = { winter: "01", spring: "04", summer: "07", autumn: "10" };  // month page that shows the season
@@ -30,13 +31,11 @@ export const backgroundSection = {
 
     const draw = async () => {
       const s = scenes.seasons[name];
-      const thumb = s.image ? URL.createObjectURL(await getPhoto(s.image)) : "";
       fields.innerHTML = `
         <fieldset class="group"><legend>Eigenes Hintergrundbild</legend>
           <p class="hint">Ersetzt die gezeichnete Landschaft dieser Jahreszeit (Monatsseiten, Schilder, Titelseite).</p>
-          ${thumb ? `<img id="bg-thumb" src="${thumb}" alt="Hintergrundbild ${esc(SEASON_NAMES[name])}">` : ""}
-          <p class="actions"><label class="link">${thumb ? "Bild ersetzen …" : "Bild hochladen …"}<input id="bg-file" type="file" accept="image/*" hidden></label>
-          ${thumb ? `<button id="bg-remove">Entfernen</button>` : ""}</p>
+          ${s.image ? `<div id="bg-crop"></div><p class="actions"><button id="bg-remove">Bild entfernen</button></p>`
+            : `<p class="actions"><label class="link">Bild hochladen …<input id="bg-file" type="file" accept="image/*" hidden></label></p>`}
         </fieldset>
         ${s.image ? "" : `
         <fieldset class="group"><legend>Landschaft</legend>
@@ -66,20 +65,20 @@ export const backgroundSection = {
         const handler = () => { set(k, read()); if (el.type === "range") el.nextElementSibling.textContent = el.value; };
         el[el.type === "checkbox" || el.tagName === "SELECT" ? "onchange" : "oninput"] = handler;
       });
-      fields.querySelector("#bg-file").onchange = async e => {
+      fields.querySelector("#bg-file")?.addEventListener("change", async e => {
         const copy = e.target.files[0] && await workingCopy(e.target.files[0], 2400);
         if (!copy) return;
         const id = `bg_${name}`;
         await putPhoto(id, copy.blob);
         update(p => { p.scenes.seasons[name].image = id; });
         draw();
-      };
+      });
       fields.querySelector("#bg-remove")?.addEventListener("click", async () => {
         await deletePhoto(scenes.seasons[name].image);
-        update(p => { delete p.scenes.seasons[name].image; });
+        update(p => { delete p.scenes.seasons[name].image; delete p.scenes.seasons[name].crop; });
         draw();
       });
-      if (s.image) return;
+      if (s.image) return mountCrop(fields.querySelector("#bg-crop"), { project, id: s.image, page: "cover", update, target: s, simple: true });  // same editor as for photos
       colorList(fields.querySelector("#crowns"), "crowns");
       colorList(fields.querySelector("#decor"), "decoration_colors");
       fields.querySelector("#seed").oninput = e => set("seed", e.target.value === "" ? null : Math.abs(Math.trunc(Number(e.target.value))));

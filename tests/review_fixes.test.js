@@ -59,3 +59,15 @@ test("validateProject accepts a season background id and rejects anything else",
   assert.doesNotThrow(() => validateProject(p));
   for (const bad of ["../x", "bg_autumn<b>", "photo1", 5]) { const q = base(); q.scenes.seasons = { summer: { image: bad } }; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
+
+test("validateProject accepts a background crop and rejects bad ones", () => {
+  const p = base(); p.scenes.seasons = { summer: { image: "bg_summer", crop: { rotate: 90, zoom: 2, offset_x: -1, offset_y: 0.5 } } };
+  assert.doesNotThrow(() => validateProject(p));
+  for (const bad of [{ zoom: "<b>" }, { evil: 1 }, "x", { zoom: 99999 }]) { const q = base(); q.scenes.seasons = { summer: { crop: bad } }; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+});
+
+test("validateProject accepts colours and rejects bad ones", () => {
+  const ok = { weekdays: ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8E"], bubbles: { kita: "#D3D9E3", holiday: "#F5A98A", other: "#B3D0F0" } };
+  const p = base(); p.colors = ok; assert.doesNotThrow(() => validateProject(p));
+  for (const bad of [{ ...ok, weekdays: ok.weekdays.slice(1) }, { ...ok, bubbles: { ...ok.bubbles, kita: "red" } }, { ...ok, bubbles: { ...ok.bubbles, evil: "#000000" } }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+});

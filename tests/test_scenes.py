@@ -88,6 +88,26 @@ class Scenes(unittest.TestCase):
         self.assertGreater(px[i], 200)  # red
         self.assertLess(px[i + 1], 60)
 
+    def test_background_crop_moves_the_visible_part(self):
+        from PIL import Image
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "_bg"))
+        im = Image.new("RGB", (1800, 600), (255, 0, 0))
+        im.paste((0, 0, 255), (900, 0, 1800, 600))  # left half red, right half blue
+        im.save(os.path.join(root, "_bg", "summer.jpg"))
+        project = default_project()
+        project["scenes"] = copy.deepcopy(scenes())
+        project["scenes"]["seasons"]["summer"]["image"] = "bg_summer"
+        out = []
+        for off in (-1, 1):
+            project["scenes"]["seasons"]["summer"]["crop"] = {"zoom": 2, "offset_x": off, "offset_y": 0, "rotate": 0}
+            data = raster(write_tmp(render_core.render_pdf(project, ["07"], root)), 1)
+            w, h = [int(x) for x in data.split(b"\n")[1].split()]
+            i = (int(h * 0.2) * w + w // 2) * 3
+            out.append(tuple(data[-w * h * 3:][i:i + 3]))
+        self.assertGreater(out[0][0], 200)  # left edge shown: red
+        self.assertGreater(out[1][2], 200)  # right edge shown: blue
+
     def test_missing_background_file_falls_back_to_the_drawn_scene(self):
         project = default_project()
         project["scenes"] = scenes()

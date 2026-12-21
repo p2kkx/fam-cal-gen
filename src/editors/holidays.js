@@ -1,9 +1,8 @@
-import { KINDS, ruleKind, ruleText, ruleDate, parseRule, formatDate } from "../rules.js";
+import { ruleDate, formatDate } from "../rules.js";
 import { STATES, fetchHolidays, replacePublicHolidays } from "../holidays_api.js";
 import { resolveYear } from "../app.js";
 import { esc } from "../dom.js";
 
-const KEY_TO_LABEL = Object.fromEntries(Object.entries(KINDS).map(([label, [key]]) => [key, label]));
 
 export const holidaySection = {
   id: "holidays", title: "Feiertage",
@@ -15,7 +14,7 @@ export const holidaySection = {
       <p id="holiday-status" class="hint" role="status"></p>
       <p class="hint">Beim Wechsel des Bundeslands werden die gesetzlichen Feiertage automatisch von openholidaysapi.org (offene Daten) geladen. Übertragen werden nur Jahr und Bundesland.
         Mit dem Haken in der ersten Spalte bestimmst du, welche Tage im Kalender erscheinen. Feiertage sind orange, andere Tage blau; an Feiertagen unter der Woche ist die Kita zu.</p>
-      <table id="holidays"><thead><tr><th title="Im Kalender anzeigen">Zeigen</th><th>Name</th><th title="Gesetzlicher Feiertag">Feiertag</th><th>Regel</th><th>Wert</th><th>Datum</th><th></th></tr></thead><tbody></tbody></table>
+      <table id="holidays"><thead><tr><th title="Im Kalender anzeigen">Zeigen</th><th>Name</th><th title="Gesetzlicher Feiertag">Feiertag</th><th>Datum</th></tr></thead><tbody></tbody></table>
       <p><button id="add-holiday">+ Hinzufügen</button> <button id="reset-holidays">Standard (Baden-Württemberg)</button></p>`;
     const body = box.querySelector("tbody"), status = box.querySelector("#holiday-status");
     const nameOf = code => STATES.find(s => s.code === code)?.name || "";
@@ -38,32 +37,32 @@ export const holidaySection = {
     };
 
     const resolved = h => { try { return formatDate(ruleDate(year(), h)); } catch { return "—"; } };
+    const iso = h => { try { return ruleDate(year(), h).toISOString().slice(0, 10); } catch { return ""; } };
     const draw = () => {
       body.replaceChildren();
       project.holidays.forEach((h, i) => {
-        const kind = ruleKind(h);
         const tr = document.createElement("tr");
         tr.className = h.off ? "off" : "";
+        // standard entries only show their date; the user's own entries (custom) get a date picker and a delete button
         tr.innerHTML = `<td><input type="checkbox" class="show" ${h.off ? "" : "checked"}></td>
           <td><input type="text" value="${esc(h.name)}"></td>
           <td><input type="checkbox" class="pub" ${h.holiday ? "checked" : ""}></td>
-          <td><select>${Object.entries(KINDS).map(([label, [key]]) => `<option value="${key}" ${key === kind ? "selected" : ""}>${label}</option>`).join("")}</select></td>
-          <td><input type="text" value="${esc(ruleText(h))}" size="9"></td>
-          <td class="resolved">${resolved(h)}</td>
-          <td><button title="Löschen">✕</button></td>`;
-        const [show, name, pub, sel, value] = tr.querySelectorAll("input, select");
+          <td class="resolved">${h.custom ? `<input type="date" value="${esc(iso(h))}"> <button title="Löschen">✕</button>` : resolved(h)}</td>`;
+        const [show, name, pub, date] = tr.querySelectorAll("input");
         const apply = () => {
-          try {
-            const rule = parseRule(sel.value, value.value);
-            value.classList.remove("invalid");
-            update(p => { p.holidays[i] = { name: name.value, holiday: pub.checked, ...(show.checked ? {} : { off: true }), ...(project.holidays[i].custom ? { custom: true } : {}), ...rule }; });
-            tr.className = show.checked ? "" : "off";
-            tr.querySelector(".resolved").textContent = resolved(project.holidays[i]);
-          } catch (e) { value.classList.add("invalid"); value.title = e.message; }
+          update(p => {
+            const cur = p.holidays[i], next = { ...cur, name: name.value, holiday: pub.checked };
+            if (show.checked) delete next.off; else next.off = true;
+            if (date && date.value) {  // a custom date repeats every year
+              for (const k of ["fixed", "easter", "nth_weekday", "advent", "date"]) delete next[k];
+              next.fixed = date.value.slice(5);
+            }
+            p.holidays[i] = next;
+          });
+          tr.className = show.checked ? "" : "off";
         };
-        show.onchange = name.oninput = pub.onchange = value.oninput = apply;
-        sel.onchange = () => { value.value = ""; value.placeholder = KINDS[KEY_TO_LABEL[sel.value]][1]; value.focus(); };
-        tr.querySelector("button").onclick = () => { update(p => p.holidays.splice(i, 1)); draw(); };
+        show.onchange = name.oninput = pub.onchange = apply;
+        if (date) { date.onchange = apply; tr.querySelector("button").onclick = () => { update(p => p.holidays.splice(i, 1)); draw(); }; }
         body.append(tr);
       });
     };

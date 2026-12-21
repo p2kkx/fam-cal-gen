@@ -56,6 +56,57 @@ class PrintSettings(unittest.TestCase):
         self.assertIn("858.898 x 1207.56", pdfinfo(write_tmp(render_core.render_pdf(default_project(), ["03"], IMG_ROOT))))
 
 
+class Speed(unittest.TestCase):
+    """Rendering time is dominated by image encoding: ASCII85 (pure Python) must be off, previews must use small images."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from PIL import Image
+        cls.root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(cls.root, "03_maerz"))
+        for i in range(1, 5):
+            Image.effect_noise((2400, 1600), 60).convert("RGB").save(os.path.join(cls.root, "03_maerz", f"{i}_a.jpg"), quality=90)
+
+    def test_images_are_not_ascii85_encoded(self):
+        pdf = render_core.render_pdf(default_project(), ["03"], self.root)
+        self.assertNotIn(b"ASCII85Decode", pdf)
+
+    def test_preview_uses_smaller_images_than_the_final_render(self):
+        full = render_core.render_pdf(default_project(), ["03"], self.root)
+        preview = render_core.render_pdf(default_project(), ["03"], self.root, preview=True)
+        self.assertIn("Pages:           1", pdfinfo(write_tmp(preview)))
+        self.assertLess(len(preview), len(full) / 2)
+
+    def test_preview_flag_does_not_leak_into_the_next_render(self):
+        a = render_core.render_pdf(default_project(), ["03"], self.root)
+        render_core.render_pdf(default_project(), ["03"], self.root, preview=True)
+        self.assertEqual(len(render_core.render_pdf(default_project(), ["03"], self.root)), len(a))
+
+
+class Colors(unittest.TestCase):
+    def raster_with(self, colors):
+        from tests.test_scenes import raster
+        project = default_project()
+        if colors:
+            project["colors"] = colors
+        return raster(write_tmp(render_core.render_pdf(project, ["03"], IMG_ROOT)), 1)
+
+    def test_weekday_colours_change_the_page(self):
+        default = render_core.DEFAULT_COLORS
+        changed = {**default, "weekdays": ["#00FF00"] + default["weekdays"][1:]}
+        self.assertNotEqual(self.raster_with(None), self.raster_with(changed))
+
+    def test_bubble_colours_change_the_page(self):
+        default = render_core.DEFAULT_COLORS
+        self.assertNotEqual(self.raster_with(None), self.raster_with({**default, "bubbles": {**default["bubbles"], "holiday": "#00FF00"}}))
+
+    def test_colours_do_not_leak_into_the_next_render(self):
+        base = self.raster_with(None)
+        self.raster_with({**render_core.DEFAULT_COLORS, "weekdays": ["#00FF00"] * 7})
+        self.assertEqual(self.raster_with(None), base)
+
+
 class DateRule(unittest.TestCase):
     def test_feb_29_rule_falls_back_to_feb_28_in_non_leap_years(self):
         rule = [{"name": "Geburtstag", "holiday": False, "fixed": "02-29"}]

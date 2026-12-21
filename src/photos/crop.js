@@ -5,9 +5,10 @@ import { getPhoto } from "../store.js";
 
 const W = 340;
 
-export async function mountCrop(box, { project, id, page, update }) {
+/** target: object that holds the crop (default: the photo's record); simple: no disable button / note (season backgrounds). */
+export async function mountCrop(box, { project, id, page, update, target, simple = false }) {
   const minDpi = project.print?.min_dpi ?? 150;
-  const photo = project.photos[id];
+  const photo = target || project.photos[id];
   const frame = page === "cover" ? FRAMES.cover : FRAMES.month;
   const H = Math.round(W / frame.aspect);
   const bitmap = await createImageBitmap(await getPhoto(id));  // before touching the DOM so the buttons never exist without handlers
@@ -18,10 +19,10 @@ export async function mountCrop(box, { project, id, page, update }) {
       <button id="crop-zoom-out" title="Verkleinern (-)">−</button>
       <button id="crop-zoom-in" title="Vergrößern (+)">+</button>
       <button id="crop-reset" title="Zurücksetzen (Z)">Zurücksetzen</button>
-      <button id="crop-disable" title="Nicht im Kalender verwenden (D)"></button>
+      ${simple ? "" : `<button id="crop-disable" title="Nicht im Kalender verwenden (D)"></button>`}
     </div>
     <div id="crop-low" class="warn" hidden>GERINGE AUFLÖSUNG: dieser Ausschnitt druckt mit weniger als ${minDpi} dpi</div>
-    <label>Notiz<input id="crop-note" type="text"></label>`;
+    ${simple ? "" : `<label>Notiz<input id="crop-note" type="text"></label>`}`;
   const canvas = box.querySelector("#crop-canvas"), ctx = canvas.getContext("2d");
   const c = () => photo.crop || (photo.crop = {});
   const get = () => ({ rotate: c().rotate || 0, zoom: c().zoom || 1, ox: c().offset_x || 0, oy: c().offset_y || 0 });
@@ -40,8 +41,8 @@ export async function mountCrop(box, { project, id, page, update }) {
     const low = cropDpi(b, frame.widthMm) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
     box.querySelector("#crop-low").hidden = !low;
     canvas.style.outline = low ? "3px solid #d1353a" : "3px solid #e6c200";
-    box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";
-    canvas.style.opacity = c().disabled ? 0.4 : 1;
+    if (!simple) box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";
+    canvas.style.opacity = c().disabled && !simple ? 0.4 : 1;
   }
 
   const pan = (dx, dy) => {  // dx, dy in canvas pixels: dragging moves the image, so the window moves the other way
@@ -64,10 +65,12 @@ export async function mountCrop(box, { project, id, page, update }) {
   box.querySelector("#crop-zoom-in").onclick = () => zoomBy(1.1);
   box.querySelector("#crop-zoom-out").onclick = () => zoomBy(1 / 1.1);
   box.querySelector("#crop-reset").onclick = () => set({ rotate: 0, zoom: 1, offset_x: 0, offset_y: 0 });
-  box.querySelector("#crop-disable").onclick = () => set({ disabled: !c().disabled });
-  const note = box.querySelector("#crop-note");
-  note.value = c().note || "";
-  note.oninput = () => update(() => { c().note = note.value; });
+  if (!simple) {
+    box.querySelector("#crop-disable").onclick = () => set({ disabled: !c().disabled });
+    const note = box.querySelector("#crop-note");
+    note.value = c().note || "";
+    note.oninput = () => update(() => { c().note = note.value; });
+  }
 
   const keys = e => {
     if (!box.isConnected) return document.removeEventListener("keydown", keys);
@@ -75,7 +78,7 @@ export async function mountCrop(box, { project, id, page, update }) {
     const step = e.shiftKey ? 40 : 10;
     const map = { ArrowLeft: () => pan(step, 0), ArrowRight: () => pan(-step, 0), ArrowUp: () => pan(0, step), ArrowDown: () => pan(0, -step),
       "+": () => zoomBy(1.1), "=": () => zoomBy(1.1), "-": () => zoomBy(1 / 1.1), r: () => rotateBy(90), l: () => rotateBy(-90),
-      z: () => box.querySelector("#crop-reset").click(), d: () => box.querySelector("#crop-disable").click() };
+      z: () => box.querySelector("#crop-reset").click(), d: () => box.querySelector("#crop-disable")?.click() };
     if (map[e.key]) { e.preventDefault(); map[e.key](); }
   };
   document.addEventListener("keydown", keys);

@@ -40,7 +40,11 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   const dt = new (win().DataTransfer)(); dt.items.add(img);
   const input = doc().getElementById("bg-file"); input.files = dt.files; fire(input, "change");
   await until(() => sc().seasons.summer.image === "bg_summer", "background image set");
-  await until(() => doc().getElementById("bg-thumb"), "thumbnail shown");
+  await until(() => doc().getElementById("crop-canvas"), "the photo editor is shown for the background");
+  if (doc().getElementById("bg-thumb")) throw new Error("static preview should be replaced by the editor");
+  if (/ersetzen/.test(doc().getElementById("season-fields").textContent)) throw new Error("'Bild ersetzen' should be gone");
+  doc().getElementById("crop-rotate-cw").click();
+  await until(() => sc().seasons.summer.crop?.rotate === 90, "rotation stored with the season");
   await until(() => doc().getElementById("preview").src !== before, "preview changed", 60000);
   if (doc().getElementById("reroll")) throw new Error("the generator controls should be hidden while an image is used");
   doc().getElementById("bg-remove").click();

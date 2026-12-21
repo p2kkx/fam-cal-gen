@@ -65,7 +65,7 @@ names
   return names.map(path => ({ path, bytes: py.FS.readFile("/zip_out/" + path) }));
 }
 
-onmessage = async ({ data: { id, type, project, pages, files, clearImg, bytes } }) => {
+onmessage = async ({ data: { id, type, project, pages, files, clearImg, bytes, preview } }) => {
   try {
     await ready;
     if (type === "zip") { const out = zip(files); return post({ id, bytes: out }, [out.buffer]); }
@@ -73,7 +73,8 @@ onmessage = async ({ data: { id, type, project, pages, files, clearImg, bytes } 
     writeFiles(files, clearImg);
     py.globals.set("project_json", JSON.stringify(project));
     py.globals.set("pages", pages);
-    const pdf = py.runPython("render_core.render_pdf(json.loads(project_json), list(pages), '/img')").toJs();
+    py.globals.set("preview", Boolean(preview));
+    const pdf = py.runPython("render_core.render_pdf(json.loads(project_json), list(pages), '/img', preview=preview)").toJs();
     post({ id, pdf }, [pdf.buffer]);
   } catch (e) { post({ id, error: String(e) }); }
 };

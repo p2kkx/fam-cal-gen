@@ -34,7 +34,7 @@ export function requestPreview() {
   previewTimer = setTimeout(async () => {
     $("busy").hidden = false;
     try {
-      const blob = await render(renderProject(), [state.page], { files: await photoFiles(state.project, [state.page]), clearImg: true });
+      const blob = await render(renderProject(), [state.page], { files: await photoFiles(state.project, [state.page]), clearImg: true, preview: true });
       if (!blob) return;
       URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(blob);
