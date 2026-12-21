@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>backup</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 90000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles: true }));
+const png = (w, h, color) => new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); c.toBlob(b => r(new File([b], color.slice(1) + ".png", { type: "image/png" }))); });
+const ready = async () => { await sleep(500); await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000); };
+(async () => {
+  await ready();
+  const project = () => win().calGen.state.project;
+  win().confirm = () => true;
+  await win().calGen.photos.addPhotos([await png(1200, 800, "#cc3333"), await png(900, 600, "#33cc33")], "03");
+  const [a, b] = Object.keys(project().photos);
+  win().calGen.update(p => { p.name = "Backup Kita"; p.slots["03"] = [a, b, null, null]; });
+  await sleep(800);
+  const withPhotos = await win().calGen.backup.exportZip(true);
+  const without = await win().calGen.backup.exportZip(false);
+  if (!(withPhotos.size > without.size && without.size > 0)) throw new Error("zip sizes: " + withPhotos.size + " / " + without.size);
+
+  // full PDF has 13 pages
+  const pdf = await win().calGen.renderAll();
+  const text = new TextDecoder("latin1").decode(await pdf.arrayBuffer());
+  const pages = (text.match(/\/Type \/Page(?!s)/g) || []).length;
+  if (pages !== 13) throw new Error("pdf pages: " + pages);
+
+  // wipe local data, import the ZIP with photos
+  await win().calGen.backup.wipe();
+  await win().calGen.backup.importZip(new File([withPhotos], "backup.zip"));
+  frame.contentWindow.location.reload(); await ready();
+  if (project().name !== "Backup Kita") throw new Error("name not restored: " + project().name);
+  if (project().slots["03"][0] !== a || project().slots["03"][1] !== b) throw new Error("slots not restored");
+
+  // import without photos: no crash, slots empty, other data kept
+  await win().calGen.backup.importZip(new File([without], "backup.zip"));
+  frame.contentWindow.location.reload(); await ready();
+  if (project().name !== "Backup Kita") throw new Error("name lost without photos");
+  if (project().slots["03"]?.some(Boolean)) throw new Error("slots should be empty without photo files");
+  // a broken file is rejected and changes nothing
+  let rejected = false;
+  try { await win().calGen.backup.importZip(new File(["not a zip"], "x.zip")); } catch { rejected = true; }
+  if (!rejected || project().name !== "Backup Kita") throw new Error("broken zip was not rejected cleanly");
+  document.getElementById("out").textContent = "PASS backup";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

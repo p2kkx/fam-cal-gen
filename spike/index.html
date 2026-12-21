@@ -1,6 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>spike</title><pre id="out">running</pre>
-<script>
-const w = new Worker("worker.js");
-w.onmessage = e => { document.getElementById("out").textContent = "RESULT " + JSON.stringify(e.data); };
-w.onerror = e => { document.getElementById("out").textContent = "RESULT " + JSON.stringify({ ok: false, error: e.message }); };
-</script>

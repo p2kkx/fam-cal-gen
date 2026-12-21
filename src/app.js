@@ -6,6 +6,7 @@ import { closingSection } from "./editors/closing.js";
 import { photosSection, addPhotos } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
+import { backupSection, exportZip, importZip, wipe } from "./backup.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
 import { buildImg, photoFiles, enabledCount } from "./photos/sync.js";
@@ -44,6 +45,11 @@ export function requestPreview() {
   }, 400);
 }
 
+/** The whole calendar (cover + 12 months) as a PDF Blob. */
+export async function renderAll() {
+  return render(renderProject(), PAGES, { final: true, files: await photoFiles(state.project, PAGES), clearImg: true });
+}
+
 export function registerSection(section) { state.sections.push(section); }
 
 /** ⚠ marks months with 1-3 photos (none = the drawn scene, on purpose). */
@@ -74,7 +80,8 @@ async function main() {
   registerSection(photosSection);
   registerSection(backgroundSection);
   registerSection(printSection);
-  window.calGen = { state, photos: { addPhotos } };  // handle for the browser tests
+  registerSection(backupSection);
+  window.calGen = { state, update, renderAll, photos: { addPhotos }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));
@@ -84,7 +91,7 @@ async function main() {
   $("download").onclick = async () => {
     $("download").disabled = true;
     try {
-      const blob = await render(renderProject(), PAGES, { final: true, files: await photoFiles(state.project, PAGES), clearImg: true });
+      const blob = await renderAll();
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` });
       a.click();
     } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }

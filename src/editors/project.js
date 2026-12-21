@@ -4,8 +4,7 @@ export const projectSection = {
     box.innerHTML = `
       <h2>Projekt</h2>
       <label>Name des Kalenders (Titelseite)<input id="project-name" type="text"></label>
-      <label>Jahr<input id="project-year" type="number" min="2000" max="2100"></label>
-      <p class="hint">Beim ersten Start ist automatisch das nächste Jahr eingestellt.</p>`;
+      <label>Jahr<input id="project-year" type="number" min="2000" max="2100"></label>`;
     const name = box.querySelector("#project-name"), year = box.querySelector("#project-year");
     name.value = project.name;
     year.value = project.year;

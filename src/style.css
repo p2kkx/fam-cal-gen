@@ -54,3 +54,4 @@ dialog h2 { margin-top: 0; }
 .info-table td:first-child { font-weight: 600; white-space: nowrap; }
 tr.off td { opacity: .5; }
 label .hint { display: block; font-weight: 400; margin-top: 2px; }
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 16px; border-radius: 6px; max-width: 480px; z-index: 10; }

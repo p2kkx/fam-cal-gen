@@ -9,8 +9,19 @@ worker.onmessage = ({ data }) => {
   const w = waiting.get(data.id);
   waiting.delete(data.id);
   if (data.error) w.reject(new Error(data.error));
+  else if (w.raw) w.resolve(data);
   else w.resolve(data.id === latest ? new Blob([data.pdf], { type: "application/pdf" }) : null);
 };
+
+const call = (msg, transfer) => new Promise((resolve, reject) => {
+  const id = ++nextId;
+  waiting.set(id, { resolve, reject, raw: true });
+  worker.postMessage({ ...msg, id }, transfer);
+});
+/** files [{path, bytes: Uint8Array}] -> ZIP Blob */
+export const zipFiles = async files => new Blob([(await call({ type: "zip", files })).bytes], { type: "application/zip" });
+/** ZIP Blob -> [{path, bytes: Uint8Array}] */
+export const unzipBlob = async blob => (await call({ type: "unzip", bytes: new Uint8Array(await blob.arrayBuffer()) })).files;
 
 export function render(project, pages, { files, clearImg, final = false } = {}) {
   const id = ++nextId;

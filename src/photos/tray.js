@@ -26,6 +26,12 @@ export async function addPhotos(files, page) {
     update(p => { p.photos[id] = { name: file.name, month: page, width: bmp.width, height: bmp.height }; });
   }
   document.dispatchEvent(new Event("photos-changed"));
+  if (!localStorage.getItem("cal-gen-web.backup-hint")) {
+    localStorage.setItem("cal-gen-web.backup-hint", "1");
+    const t = Object.assign(document.createElement("div"), { id: "toast", textContent: "Tipp: Die Fotos liegen nur in diesem Browser. Unter „Sichern“ kannst du dein Projekt herunterladen." });
+    document.body.append(t);
+    setTimeout(() => t.remove(), 12000);
+  }
 }
 
 export const photosSection = {

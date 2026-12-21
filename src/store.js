@@ -33,6 +33,7 @@ export const putProject = project => tx("kv", "readwrite", s => s.put(project, "
 export const putPhoto = (id, blob) => tx("photos", "readwrite", s => s.put(blob, id));
 export const getPhoto = id => tx("photos", "readonly", s => s.get(id));
 export const deletePhoto = id => tx("photos", "readwrite", s => s.delete(id));
+export const allPhotoIds = () => tx("photos", "readonly", s => s.getAllKeys());
 export const clearAll = async () => { await tx("kv", "readwrite", s => s.clear()); await tx("photos", "readwrite", s => s.clear()); };
 
 let timer;

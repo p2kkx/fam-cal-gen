@@ -28,9 +28,44 @@ function writeFiles(files, clear) {
   }
 }
 
-onmessage = async ({ data: { id, project, pages, files, clearImg } }) => {
+// Python's zipfile does the (un)zipping, so no JS zip library is needed.
+// zip: files [{path, bytes}] -> bytes;  unzip: bytes -> [{path, bytes}]
+function zip(files) {
+  py.runPython("import shutil; shutil.rmtree('/zip_in', ignore_errors=True)");
+  for (const { path, bytes } of files) {
+    const full = "/zip_in/" + path;
+    py.FS.mkdirTree(full.slice(0, full.lastIndexOf("/")));
+    py.FS.writeFile(full, bytes);
+  }
+  py.runPython(`
+import os, zipfile
+with zipfile.ZipFile('/out.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+    for d, _, names in os.walk('/zip_in'):
+        for n in names:
+            full = os.path.join(d, n)
+            z.write(full, os.path.relpath(full, '/zip_in'))
+`);
+  return py.FS.readFile("/out.zip");
+}
+
+function unzip(bytes) {
+  py.FS.writeFile("/in.zip", bytes);
+  const names = py.runPython(`
+import shutil, zipfile
+shutil.rmtree('/zip_out', ignore_errors=True)
+with zipfile.ZipFile('/in.zip') as z:
+    z.extractall('/zip_out')
+    names = [n for n in z.namelist() if not n.endswith('/')]
+names
+`).toJs();
+  return names.map(path => ({ path, bytes: py.FS.readFile("/zip_out/" + path) }));
+}
+
+onmessage = async ({ data: { id, type, project, pages, files, clearImg, bytes } }) => {
   try {
     await ready;
+    if (type === "zip") { const out = zip(files); return post({ id, bytes: out }, [out.buffer]); }
+    if (type === "unzip") { const out = unzip(bytes); return post({ id, files: out }, out.map(f => f.bytes.buffer)); }
     writeFiles(files, clearImg);
     py.globals.set("project_json", JSON.stringify(project));
     py.globals.set("pages", pages);
