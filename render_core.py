@@ -26,6 +26,17 @@ PHOTO_W, PHOTO_H = 105 * MM, 70 * MM  # month photo size on the page
 PHOTO_ASPECT = PHOTO_W / PHOTO_H
 COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED  # cover image incl. bleed
 COVER_ASPECT = COVER_W / COVER_H
+JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
+DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
+
+
+def set_print(p):
+    """Apply the print settings (missing keys use DEFAULT_PRINT): bleed, Wire-O clearance and photo JPEG quality."""
+    global BLEED, BINDING, COVER_W, COVER_H, COVER_ASPECT, JPEG_QUALITY
+    p = {**DEFAULT_PRINT, **(p or {})}
+    BLEED, BINDING, JPEG_QUALITY = p["bleed_mm"] * MM, p["binding_mm"] * MM, int(p["jpeg_quality"])
+    COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED
+    COVER_ASPECT = COVER_W / COVER_H
 
 MONTHS = ["JANUAR", "FEBRUAR", "MÄRZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST",
           "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"]
@@ -107,6 +118,8 @@ def rule_date(year, rule):
     if "fixed" in rule:
         m, d = rule["fixed"].split("-")
         return date(year, int(m), int(d))
+    if "date" in rule:  # a single concrete date, e.g. fetched from the internet; see events_for
+        return date.fromisoformat(rule["date"])
     if "easter" in rule:
         return easter(year) + timedelta(days=rule["easter"])
     if "nth_weekday" in rule:
@@ -124,6 +137,8 @@ def events_for(year, holidays, closing_days):
     """{date: [(text, kind)]} with kind kita | holiday | other, from the holiday rules and the closing days."""
     ev = {}
     for rule in holidays:
+        if "date" in rule and not rule["date"].startswith(f"{year}-"):
+            continue  # dated entries only apply to their own year
         ev.setdefault(rule_date(year, rule), []).append((rule["name"], "holiday" if rule["holiday"] else "other"))
     for item in closing_days:
         start = date.fromisoformat(item.get("from", item.get("date")))
@@ -298,7 +313,7 @@ def load_crop(path, aspect, max_px=1800, adjust=None):
 
 def draw_pil(c, pil, x, y, w, h):
     buf = io.BytesIO()
-    pil.save(buf, "JPEG", quality=88)  # embedded as JPEG, not raw pixels
+    pil.save(buf, "JPEG", quality=JPEG_QUALITY)  # embedded as JPEG, not raw pixels
     buf.seek(0)
     c.drawImage(ImageReader(buf), x, y, w, h)
 
@@ -464,7 +479,7 @@ def draw_page(c, year, month, ev, art_dir, f_reg, f_bold):
     photos = images_in(art_dir, month_dir(month), 4)
     if photos:  # generated scene as backdrop, low ground so the trees stay rooted next to the photos
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season, gh=0.14)
-        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h)
+        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM))  # 20 mm = the layout's own clearance
     else:  # no photos yet: generated illustration
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season)
     c.setFillColor(hexc(s_col))
@@ -605,6 +620,7 @@ def render_pdf(project, pages, img_root):
     IMG = project.get("img") or {"images": {}}
     set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
+    set_print(project.get("print"))
     f_reg, f_bold = fonts()
     ev = events_for(year, project["holidays"], project["closing_days"])
     buf = io.BytesIO()

@@ -35,5 +35,33 @@ class RenderCore(unittest.TestCase):
         self.assertIn("Pages:           1", pdfinfo(write_tmp(pdf)))
 
 
+class PrintSettings(unittest.TestCase):
+    def render(self, **printing):
+        project = default_project()
+        project["print"] = printing
+        return render_core.render_pdf(project, ["03"], IMG_ROOT)
+
+    def test_bleed_changes_page_size(self):
+        self.assertIn("870.236 x 1218.9", pdfinfo(write_tmp(self.render(bleed_mm=5))))  # (297 + 10) x (420 + 10) mm
+
+    def test_binding_clearance_moves_the_photos(self):
+        from tests.test_scenes import raster
+        self.assertNotEqual(raster(write_tmp(self.render()), 1), raster(write_tmp(self.render(binding_mm=35)), 1))
+
+    def test_jpeg_quality_changes_size(self):
+        self.assertLess(len(self.render(jpeg_quality=30)), len(self.render(jpeg_quality=95)))
+
+    def test_settings_do_not_leak_into_the_next_render(self):
+        self.render(bleed_mm=9)
+        self.assertIn("858.898 x 1207.56", pdfinfo(write_tmp(render_core.render_pdf(default_project(), ["03"], IMG_ROOT))))
+
+
+class DateRule(unittest.TestCase):
+    def test_dated_entry_only_applies_to_its_year(self):
+        rule = [{"name": "Fronleichnam", "holiday": True, "date": "2027-05-27"}]
+        self.assertIn(("Fronleichnam", "holiday"), render_core.events_for(2027, rule, [])[date(2027, 5, 27)])
+        self.assertEqual(render_core.events_for(2028, rule, []), {})
+
+
 if __name__ == "__main__":
     unittest.main()
