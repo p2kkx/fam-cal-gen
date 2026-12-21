@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 380px 1fr; font: 14px system-ui, sans-serif; color: #222; }
+aside { display: flex; flex-direction: column; border-right: 1px solid #ddd; background: #fafafa; min-height: 0; }
+aside h1 { font-size: 16px; margin: 12px 16px 8px; }
+#nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid #ddd; }
+#nav button { border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 4px 10px; cursor: pointer; }
+#nav button.active { background: #3b7fc4; color: #fff; border-color: #3b7fc4; }
+#panel { flex: 1; overflow: auto; padding: 8px 16px 16px; }
+#panel h2 { font-size: 15px; margin: 8px 0; }
+label { display: block; margin: 10px 0; font-weight: 600; }
+label input[type=text], label input[type=number], label select { display: block; width: 100%; margin-top: 4px; padding: 6px; font: inherit; }
+label.check { font-weight: 400; }
+footer { padding: 8px 16px; border-top: 1px solid #ddd; color: #666; }
+main { display: flex; flex-direction: column; min-width: 0; background: #eee; }
+.bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #fff; border-bottom: 1px solid #ddd; }
+.bar .grow { flex: 1; }
+button { font: inherit; padding: 5px 12px; cursor: pointer; }
+button.primary { background: #3b7fc4; color: #fff; border: 0; border-radius: 4px; padding: 7px 14px; }
+button:disabled { opacity: .5; cursor: default; }
+#preview { flex: 1; border: 0; width: 100%; }

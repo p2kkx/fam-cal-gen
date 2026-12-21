@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar generator</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<aside id="side">
+  <h1>Calendar generator</h1>
+  <nav id="nav"></nav>
+  <section id="panel"></section>
+  <footer><span id="status">Starting…</span> <span id="busy" hidden>⏳</span></footer>
+</aside>
+<main>
+  <div class="bar">
+    <button id="prev" title="Previous page">◀</button>
+    <select id="page"></select>
+    <button id="next" title="Next page">▶</button>
+    <span class="grow"></span>
+    <button id="download" class="primary">Download PDF</button>
+  </div>
+  <iframe id="preview" title="Page preview"></iframe>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>smoke</title><pre id="out">running</pre>
+<iframe id="app" style="width:1200px;height:800px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 120000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+(async () => {
+  const frame = document.getElementById("app");
+  const doc = () => frame.contentDocument;
+  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready");
+  const first = await until(() => doc().getElementById("preview").src, "first preview");
+  const name = doc().getElementById("project-name");
+  name.value = "Smoke Kita"; name.dispatchEvent(new Event("input", { bubbles: true }));
+  await until(() => doc().getElementById("preview").src !== first, "new preview after edit");
+  await sleep(800); // autosave is debounced
+  frame.contentWindow.location.reload();
+  await sleep(500);
+  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready after reload");
+  await until(() => doc().getElementById("project-name")?.value === "Smoke Kita", "name persisted");
+  document.getElementById("out").textContent = "PASS smoke";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>
