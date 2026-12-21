@@ -13,16 +13,18 @@ export function easter(year) {
 }
 
 export const KINDS = {  // label -> [rule key, hint for the value field]
-  "fixed date": ["fixed", "MM-DD, e.g. 05-01"],
-  "Easter offset": ["easter", "days after Easter Sunday, e.g. -2 (Good Friday)"],
-  "nth weekday": ["nth_weekday", "month, weekday (Mon=0 … Sun=6), n — e.g. 5, 6, 2 = 2nd Sunday in May"],
-  "Advent": ["advent", "1 to 4"],
+  "Jährlich festes Datum": ["fixed", "MM-TT, z. B. 05-01"],
+  "Ostern ± Tage": ["easter", "Tage nach Ostersonntag, z. B. -2 (Karfreitag)"],
+  "n-ter Wochentag": ["nth_weekday", "Monat, Wochentag (Mo=0 … So=6), n — z. B. 5, 6, 2 = 2. Sonntag im Mai"],
+  "Advent": ["advent", "1 bis 4"],
+  "Einmaliges Datum": ["date", "JJJJ-MM-TT, z. B. 2027-05-27"],
 };
 
-export const ruleKind = rule => ["fixed", "easter", "nth_weekday", "advent"].find(k => k in rule);
+export const ruleKind = rule => ["fixed", "easter", "nth_weekday", "advent", "date"].find(k => k in rule);
 export const ruleText = rule => { const v = rule[ruleKind(rule)]; return Array.isArray(v) ? v.join(", ") : String(v); };
 
 export function ruleDate(year, rule) {
+  if ("date" in rule) { const [y, m, d] = rule.date.split("-").map(Number); return utc(y, m, d); }
   if ("fixed" in rule) { const [m, d] = rule.fixed.split("-").map(Number); return utc(year, m, d); }
   if ("easter" in rule) return addDays(easter(year), rule.easter);
   if ("nth_weekday" in rule) {
@@ -43,7 +45,14 @@ export function ruleDate(year, rule) {
 export function parseRule(label, text) {
   const key = Object.hasOwn(KINDS, label) ? KINDS[label][0] : label;
   const hint = Object.values(KINDS).find(v => v[0] === key)[1];
-  const bad = () => new Error(`Invalid value. Expected: ${hint}`);
+  const bad = () => new Error(`Ungültiger Wert. Erwartet: ${hint}`);
+  if (key === "date") {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
+    if (!m) throw bad();
+    const d = utc(+m[1], +m[2], +m[3]);
+    if (d.getUTCMonth() + 1 !== +m[2] || d.getUTCDate() !== +m[3]) throw bad();
+    return { date: text.trim() };
+  }
   if (key === "fixed") {
     const m = /^(\d{1,2})-(\d{1,2})$/.exec(text.trim());
     if (!m) throw bad();
@@ -60,4 +69,4 @@ export function parseRule(label, text) {
   throw bad();
 }
 
-export const formatDate = d => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const formatDate = d => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

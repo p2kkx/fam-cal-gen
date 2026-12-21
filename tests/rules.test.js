@@ -20,7 +20,7 @@ test("parseRule accepts valid input and rejects invalid", () => {
   assert.deepEqual(parseRule("easter", "-2"), { easter: -2 });
   assert.deepEqual(parseRule("nth_weekday", "5, 6, 2"), { nth_weekday: [5, 6, 2] });
   assert.deepEqual(parseRule("advent", "3"), { advent: 3 });
-  for (const [k, v] of [["fixed", "02-30"], ["fixed", "x"], ["easter", ""], ["nth_weekday", "13,0,1"], ["advent", "5"]]) assert.throws(() => parseRule(k, v), /Invalid/);
+  for (const [k, v] of [["fixed", "02-30"], ["fixed", "x"], ["easter", ""], ["nth_weekday", "13,0,1"], ["advent", "5"]]) assert.throws(() => parseRule(k, v), /Ungültig/);
 });
 test("ruleKind and ruleText round-trip", () => {
   const r = { nth_weekday: [5, 6, 2] };

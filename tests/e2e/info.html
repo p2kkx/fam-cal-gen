@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>info</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const project = () => win().calGen.state.project;
+  if (project().year !== new Date().getFullYear() + 1) throw new Error("year should start as next year");
+  doc().getElementById("info").click();
+  const dlg = await until(() => doc().getElementById("info-dialog"), "info dialog");
+  for (const text of ["verlassen dein Gerät nie", "in deinem Browser", "297 × 420 mm", "3 mm", "20 mm", "Git-Repository"]) if (!dlg.textContent.includes(text)) throw new Error("info lacks: " + text);
+  dlg.querySelector("#info-print").click();
+  const bleed = await until(() => doc().querySelector('input[data-k="bleed_mm"]'), "print section");
+  bleed.value = "5"; bleed.dispatchEvent(new Event("input", { bubbles: true }));
+  await until(() => project().print.bleed_mm === 5, "bleed saved");
+  bleed.value = "99"; bleed.dispatchEvent(new Event("input", { bubbles: true }));
+  await until(() => bleed.classList.contains("invalid") && project().print.bleed_mm === 5, "out-of-range rejected");
+  // sidebar resize
+  const r = doc().getElementById("resizer");
+  const ev = (t, x) => r.dispatchEvent(new (win().PointerEvent)(t, { bubbles: true, clientX: x, pointerId: 1 }));
+  ev("pointerdown", 400); ev("pointermove", 600); ev("pointerup", 600);
+  await until(() => doc().body.style.getPropertyValue("--side") === "600px", "sidebar resized");
+  document.getElementById("out").textContent = "PASS info";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

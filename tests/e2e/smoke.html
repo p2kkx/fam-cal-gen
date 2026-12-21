@@ -6,7 +6,7 @@ const until = async (fn, what, ms = 120000) => { const end = Date.now() + ms; wh
 (async () => {
   const frame = document.getElementById("app");
   const doc = () => frame.contentDocument;
-  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready");
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready");
   const first = await until(() => doc().getElementById("preview").src, "first preview");
   const name = doc().getElementById("project-name");
   name.value = "Smoke Kita"; name.dispatchEvent(new Event("input", { bubbles: true }));
@@ -14,7 +14,7 @@ const until = async (fn, what, ms = 120000) => { const end = Date.now() + ms; wh
   await sleep(800); // autosave is debounced
   frame.contentWindow.location.reload();
   await sleep(500);
-  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready after reload");
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready after reload");
   await until(() => doc().getElementById("project-name")?.value === "Smoke Kita", "name persisted");
   document.getElementById("out").textContent = "PASS smoke";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });

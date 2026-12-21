@@ -4,17 +4,19 @@ import { projectSection } from "./editors/project.js";
 import { holidaySection } from "./editors/holidays.js";
 import { closingSection } from "./editors/closing.js";
 import { photosSection, addPhotos } from "./photos/tray.js";
+import { printSection } from "./editors/print.js";
+import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
 import { buildImg, photoFiles, enabledCount } from "./photos/sync.js";
 
 export const PAGES = ["cover", ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"))];
-const PAGE_LABEL = ["Cover", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const PAGE_LABEL = ["Titelseite", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const $ = id => document.getElementById(id);
 
 export const state = { project: null, page: "cover", sections: [] };
 let previewTimer, previewUrl;
 
-export const resolveYear = y => (y === "next" || y == null ? new Date().getFullYear() + 1 : Number(y));
+export const resolveYear = y => (Number.isInteger(Number(y)) && Number(y) > 0 ? Number(y) : new Date().getFullYear() + 1);
 export const renderProject = () => ({ ...state.project, year: resolveYear(state.project.year), img: buildImg(state.project) });
 
 /** Change the project, autosave it and refresh the preview. */
@@ -35,8 +37,8 @@ export function requestPreview() {
       URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(blob);
       $("preview").src = previewUrl + "#toolbar=0&navpanes=0&view=Fit";
-      $("status").textContent = "Ready";
-    } catch (e) { $("status").textContent = "Render error: " + e.message; }
+      $("status").textContent = "Bereit";
+    } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
     finally { $("busy").hidden = true; }
   }, 400);
 }
@@ -62,12 +64,14 @@ function showSection(id) {
 
 async function main() {
   initResizer($("resizer"));
+  $("info").onclick = () => showInfo(state.project, () => showSection("print"));
   onStatus.handler = ({ text }) => { $("status").textContent = text; };
   state.project = await loadProject();
   registerSection(projectSection);
   registerSection(holidaySection);
   registerSection(closingSection);
   registerSection(photosSection);
+  registerSection(printSection);
   window.calGen = { state, photos: { addPhotos } };  // handle for the browser tests
 
   const pick = $("page");
@@ -81,7 +85,7 @@ async function main() {
       const blob = await render(renderProject(), PAGES, { final: true, files: await photoFiles(state.project, PAGES), clearImg: true });
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` });
       a.click();
-    } catch (e) { $("status").textContent = "Render error: " + e.message; }
+    } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
     $("download").disabled = false;
   };
 

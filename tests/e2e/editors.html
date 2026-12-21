@@ -7,26 +7,26 @@ const frame = document.getElementById("app"), doc = () => frame.contentDocument;
 const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles: true }));
 const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.textContent === name).click();
 (async () => {
-  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready", 120000);
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
   const app = () => frame.contentWindow.calGen.state.project;
 
   // holidays: add a fixed-date entry
-  open("Holidays");
+  open("Feiertage");
   const n = app().holidays.length;
   await until(() => doc().querySelectorAll("#holidays tbody tr").length === n, "holiday rows");
   doc().getElementById("add-holiday").click();
   const row = await until(() => doc().querySelectorAll("#holidays tbody tr")[n], "new row");
-  const [name, , kind, value] = row.querySelectorAll("input, select");
+  const [, name, , , value] = row.querySelectorAll("input, select");
   name.value = "Test day"; fire(name);
   value.value = "12-24"; fire(value);
   await until(() => app().holidays[n]?.name === "Test day" && app().holidays[n].fixed === "12-24", "holiday saved");
-  await until(() => /24 Dec 2027|24 Dec 2026/.test(row.querySelector(".resolved").textContent), "resolved date");
+  await until(() => /24\. Dez/.test(row.querySelector(".resolved").textContent), "resolved date");
   value.value = "02-30"; fire(value);
   await until(() => value.classList.contains("invalid"), "invalid marked");
   if (app().holidays[n].fixed !== "12-24") throw new Error("invalid value was saved");
 
   // closing days: add a range across the year boundary
-  open("Closing days");
+  open("Schließtage");
   const m = app().closing_days.length;
   doc().getElementById("add-closing").click();
   const crow = await until(() => doc().querySelectorAll("#closing tbody tr")[m], "closing row");
@@ -39,10 +39,11 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   await until(() => app().closing_days[m].date === "2026-12-24" && !("from" in app().closing_days[m]), "single day collapses to {date}");
 
   // year: switch to "next"
-  open("Project");
-  const next = doc().getElementById("project-next");
-  next.checked = true; fire(next, "change");
-  await until(() => app().year === "next", "year next");
+  open("Projekt");
+  const year = doc().getElementById("project-year");
+  year.value = "2028"; fire(year);
+  await until(() => app().year === 2028, "year changed");
+  if (doc().getElementById("project-next")) throw new Error("the always-next-year option should be gone");
   document.getElementById("out").textContent = "PASS editors";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
 </script>

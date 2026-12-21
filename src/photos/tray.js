@@ -29,16 +29,16 @@ export async function addPhotos(files, page) {
 }
 
 export const photosSection = {
-  id: "photos", title: "Photos", perPage: true,
+  id: "photos", title: "Fotos", perPage: true,
   render(box, { project }) {
     const page = state.page;
     const slots = slotsOf(project, page);
-    box.innerHTML = `<h2>${page === "cover" ? "Cover photo" : "Photos for " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
+    box.innerHTML = `<h2>${page === "cover" ? "Titelbild" : "Fotos für " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
       <div id="slots"></div>
       <div id="crop"></div>
-      <h3>Tray</h3>
-      <div id="tray"><p class="hint empty">Drop photos here or <label class="link">choose files<input type="file" accept="image/*" multiple hidden></label></p></div>
-      <p><button id="photos-next" class="primary">Done — next page ▶</button></p>`;
+      <h3>Ablage</h3>
+      <div id="tray"><p class="hint empty">Fotos hierher ziehen oder <label class="link">Dateien wählen<input type="file" accept="image/*" multiple hidden></label></p></div>
+      <p><button id="photos-next" class="primary">Fertig – nächste Seite ▶</button></p>`;
     const redraw = () => { this.render(box, { project }); };
     const onChanged = () => (box.isConnected && state.page === page ? redraw() : document.removeEventListener("photos-changed", onChanged));
     document.addEventListener("photos-changed", onChanged);
@@ -79,7 +79,7 @@ export const photosSection = {
       const el = document.createElement("div");
       el.className = "photo" + (selected === id ? " selected" : "");
       el.dataset.id = id; el.draggable = true; el.title = ph.name;
-      el.innerHTML = `<button title="Delete photo">✕</button>`;
+      el.innerHTML = `<button title="Foto löschen">✕</button>`;
       thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; });
       el.ondragstart = e => e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" }));
       el.onclick = () => { selected = selected === id ? null : id; redraw(); };

@@ -6,21 +6,22 @@ import { getPhoto } from "../store.js";
 const W = 340;
 
 export async function mountCrop(box, { project, id, page, update }) {
+  const minDpi = project.print?.min_dpi ?? 150;
   const photo = project.photos[id];
   const frame = page === "cover" ? FRAMES.cover : FRAMES.month;
   const H = Math.round(W / frame.aspect);
   const bitmap = await createImageBitmap(await getPhoto(id));  // before touching the DOM so the buttons never exist without handlers
   box.innerHTML = `<canvas id="crop-canvas" width="${W}" height="${H}"></canvas>
     <div class="crop-bar">
-      <button id="crop-rotate-ccw" title="Rotate counter-clockwise (L)">⟲</button>
-      <button id="crop-rotate-cw" title="Rotate clockwise (R)">⟳</button>
-      <button id="crop-zoom-out" title="Zoom out (-)">−</button>
-      <button id="crop-zoom-in" title="Zoom in (+)">+</button>
-      <button id="crop-reset" title="Reset (Z)">Reset</button>
-      <button id="crop-disable" title="Leave out of the calendar (D)"></button>
+      <button id="crop-rotate-ccw" title="Gegen den Uhrzeigersinn drehen (L)">⟲</button>
+      <button id="crop-rotate-cw" title="Im Uhrzeigersinn drehen (R)">⟳</button>
+      <button id="crop-zoom-out" title="Verkleinern (-)">−</button>
+      <button id="crop-zoom-in" title="Vergrößern (+)">+</button>
+      <button id="crop-reset" title="Zurücksetzen (Z)">Zurücksetzen</button>
+      <button id="crop-disable" title="Nicht im Kalender verwenden (D)"></button>
     </div>
-    <div id="crop-low" class="warn" hidden>LOW RESOLUTION: this crop prints below 150 dpi</div>
-    <label>Note<input id="crop-note" type="text"></label>`;
+    <div id="crop-low" class="warn" hidden>GERINGE AUFLÖSUNG: dieser Ausschnitt druckt mit weniger als ${minDpi} dpi</div>
+    <label>Notiz<input id="crop-note" type="text"></label>`;
   const canvas = box.querySelector("#crop-canvas"), ctx = canvas.getContext("2d");
   const c = () => photo.crop || (photo.crop = {});
   const get = () => ({ rotate: c().rotate || 0, zoom: c().zoom || 1, ox: c().offset_x || 0, oy: c().offset_y || 0 });
@@ -38,10 +39,10 @@ export async function mountCrop(box, { project, id, page, update }) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // dpi of the crop measured on the original size when known (the stored copy may be smaller)
     const scale = (photo.width || bitmap.width) / bitmap.width;
-    const low = cropDpi({ left: b.left * scale, right: b.right * scale }, frame.widthMm) < 150;
+    const low = cropDpi({ left: b.left * scale, right: b.right * scale }, frame.widthMm) < minDpi;
     box.querySelector("#crop-low").hidden = !low;
     canvas.style.outline = low ? "3px solid #d1353a" : "3px solid #e6c200";
-    box.querySelector("#crop-disable").textContent = c().disabled ? "Enable" : "Disable";
+    box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";
     canvas.style.opacity = c().disabled ? 0.4 : 1;
   }
 

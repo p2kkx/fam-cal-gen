@@ -1,12 +1,12 @@
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export const closingSection = {
-  id: "closing", title: "Closing days",
+  id: "closing", title: "Schließtage",
   render(box, { project, update }) {
-    box.innerHTML = `<h2>Kita closing days</h2>
-      <p class="hint">Leave "to" empty (or equal to "from") for a single day. Ranges get one bubble per day.</p>
-      <table id="closing"><thead><tr><th>Name</th><th>From</th><th>To</th><th></th></tr></thead><tbody></tbody></table>
-      <p><button id="add-closing">+ Add</button> <button id="reset-closing">Reset to defaults</button></p>`;
+    box.innerHTML = `<h2>Schließtage der Kita</h2>
+      <p class="hint">„Bis“ leer lassen (oder gleich „Von“) für einen einzelnen Tag. Bei Zeiträumen erscheint jeder Tag mit einer Blase.</p>
+      <table id="closing"><thead><tr><th>Name</th><th>Von</th><th>Bis</th><th></th></tr></thead><tbody></tbody></table>
+      <p><button id="add-closing">+ Hinzufügen</button> <button id="reset-closing">Standard wiederherstellen</button></p>`;
     const body = box.querySelector("tbody");
 
     const draw = () => {
@@ -16,7 +16,7 @@ export const closingSection = {
         tr.innerHTML = `<td><input type="text" value="${esc(c.name)}"></td>
           <td><input type="date" value="${c.from ?? c.date ?? ""}"></td>
           <td><input type="date" value="${c.to ?? ""}"></td>
-          <td><button title="Delete">✕</button></td>`;
+          <td><button title="Löschen">✕</button></td>`;
         const [name, from, to] = tr.querySelectorAll("input");
         const apply = () => {
           const bad = !from.value || (to.value && to.value < from.value);
@@ -32,11 +32,11 @@ export const closingSection = {
     };
     box.querySelector("#add-closing").onclick = () => {
       const today = new Date().toISOString().slice(0, 10);
-      update(p => p.closing_days.push({ name: "Closed", date: today }));
+      update(p => p.closing_days.push({ name: "Geschlossen", date: today }));
       draw();
     };
     box.querySelector("#reset-closing").onclick = async () => {
-      if (!confirm("Replace all closing days with the defaults?")) return;
+      if (!confirm("Alle Schließtage durch die Standardwerte ersetzen?")) return;
       const d = await (await fetch(new URL("../../defaults/kita_holiday.json", import.meta.url))).json();
       update(p => { p.closing_days = d.closing_days; });
       draw();

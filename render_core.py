@@ -137,6 +137,8 @@ def events_for(year, holidays, closing_days):
     """{date: [(text, kind)]} with kind kita | holiday | other, from the holiday rules and the closing days."""
     ev = {}
     for rule in holidays:
+        if rule.get("off"):
+            continue  # switched off in the editor
         if "date" in rule and not rule["date"].startswith(f"{year}-"):
             continue  # dated entries only apply to their own year
         ev.setdefault(rule_date(year, rule), []).append((rule["name"], "holiday" if rule["holiday"] else "other"))

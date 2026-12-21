@@ -8,10 +8,10 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
 const png = (w, h, color) => new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); c.toBlob(b => r(new File([b], color.slice(1) + ".png", { type: "image/png" }))); });
 const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t, el) => el.dispatchEvent(new (win().DragEvent)(t, { bubbles: true, cancelable: true, dataTransfer: dt })); ev("dragstart", from); ev("dragenter", to); ev("dragover", to); ev("drop", to); ev("dragend", from); };
 (async () => {
-  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready", 120000);
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
   const project = () => win().calGen.state.project;
   doc().getElementById("page").value = "03"; doc().getElementById("page").dispatchEvent(new Event("change"));
-  open("Photos");
+  open("Fotos");
   await win().calGen.photos.addPhotos(await Promise.all([png(1200, 800, "#cc3333"), png(800, 1200, "#33cc33"), png(1600, 800, "#3333cc"), png(400, 300, "#cccc33"), png(1200, 800, "#33cccc")]), "03");
   const thumbs = () => [...doc().querySelectorAll("#tray .photo")];
   await until(() => thumbs().length === 5, "5 photos in the tray");

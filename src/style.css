@@ -46,3 +46,11 @@ h3 { font-size: 13px; margin: 12px 0 4px; }
 #resizer:hover, body.resizing #resizer { background: #3b7fc4; }
 body.resizing { user-select: none; }
 body.resizing #preview { pointer-events: none; }
+h1 button { font-size: 12px; padding: 2px 8px; margin-left: 8px; }
+dialog { max-width: 640px; border: 1px solid #ccc; border-radius: 8px; padding: 16px 24px; }
+dialog::backdrop { background: #0006; }
+dialog h2 { margin-top: 0; }
+.info-table td { padding: 3px 12px 3px 0; vertical-align: top; }
+.info-table td:first-child { font-weight: 600; white-space: nowrap; }
+tr.off td { opacity: .5; }
+label .hint { display: block; font-weight: 400; margin-top: 2px; }

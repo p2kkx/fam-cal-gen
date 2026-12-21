@@ -57,6 +57,10 @@ class PrintSettings(unittest.TestCase):
 
 
 class DateRule(unittest.TestCase):
+    def test_switched_off_entry_is_ignored(self):
+        rule = [{"name": "Neujahr", "holiday": True, "fixed": "01-01", "off": True}]
+        self.assertEqual(render_core.events_for(2027, rule, []), {})
+
     def test_dated_entry_only_applies_to_its_year(self):
         rule = [{"name": "Fronleichnam", "holiday": True, "date": "2027-05-27"}]
         self.assertIn(("Fronleichnam", "holiday"), render_core.events_for(2027, rule, [])[date(2027, 5, 27)])

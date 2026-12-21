@@ -7,17 +7,17 @@ const post = (m, t) => postMessage(m, t || []);
 let py;
 
 const ready = (async () => {
-  post({ type: "status", text: "Loading Python…" });
+  post({ type: "status", text: "Python wird geladen …" });
   py = await loadPyodide();
   await py.loadPackage(["pillow", "micropip"]);
-  post({ type: "status", text: "Installing reportlab…" });
+  post({ type: "status", text: "reportlab wird installiert …" });
   await py.pyimport("micropip").install(["chardet-5.2.0-py3-none-any.whl", "reportlab-4.3.1-py3-none-any.whl"].map(n => root + "vendor/" + n));
   py.FS.mkdirTree("/app/fonts");
   const fetchBytes = async p => new Uint8Array(await (await fetch(root + p)).arrayBuffer());
   for (const p of ["render_core.py", "default_scenes.json", "fonts/DejaVuSans.ttf", "fonts/DejaVuSans-Bold.ttf"]) py.FS.writeFile("/app/" + p, await fetchBytes(p));
   py.runPython("import sys; sys.path.insert(0, '/app')\nimport render_core, json");
   post({ type: "ready" });
-})().catch(e => post({ type: "status", text: "Failed to start: " + e }));
+})().catch(e => post({ type: "status", text: "Start fehlgeschlagen: " + e }));
 
 function writeFiles(files, clear) {
   if (clear) { try { py.runPython("import shutil; shutil.rmtree('/img', ignore_errors=True)"); } catch {} }

@@ -20,10 +20,15 @@ const json = async p => (await fetch(new URL("../" + p, import.meta.url))).json(
 
 export async function defaultProject() {
   const [cal, common, kita, scenes] = await Promise.all(["defaults/calendar.json", "defaults/common_holiday.json", "defaults/kita_holiday.json", "default_scenes.json"].map(json));
-  return { name: cal.name, year: cal.year, holidays: common.holidays, closing_days: kita.closing_days, img: { images: {} }, scenes, slots: {}, photos: {} };
+  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, holidays: common.holidays, closing_days: kita.closing_days, img: { images: {} }, scenes, slots: {}, photos: {} };
 }
 
-export const loadProject = async () => (await tx("kv", "readonly", s => s.get("project"))) || defaultProject();
+export async function loadProject() {
+  const saved = await tx("kv", "readonly", s => s.get("project"));
+  if (!saved) return defaultProject();
+  if (!Number.isInteger(saved.year)) saved.year = new Date().getFullYear() + 1;  // older versions stored "next"
+  return saved;
+}
 export const putProject = project => tx("kv", "readwrite", s => s.put(project, "project"));
 export const putPhoto = (id, blob) => tx("photos", "readwrite", s => s.put(blob, id));
 export const getPhoto = id => tx("photos", "readonly", s => s.get(id));

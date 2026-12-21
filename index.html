@@ -1,28 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calendar generator</title>
+<title>Kalender-Generator</title>
 <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
 <aside id="side">
-  <h1>Calendar generator</h1>
+  <h1>Kalender-Generator <button id="info" title="Über dieses Programm">ⓘ Info</button></h1>
   <nav id="nav"></nav>
   <section id="panel"></section>
-  <footer><span id="status">Starting…</span> <span id="busy" hidden>⏳</span></footer>
+  <footer><span id="status">Wird gestartet …</span> <span id="busy" hidden>⏳</span></footer>
 </aside>
-<div id="resizer" title="Drag to resize"></div>
+<div id="resizer" title="Ziehen, um die Breite zu ändern"></div>
 <main>
   <div class="bar">
-    <button id="prev" title="Previous page">◀</button>
+    <button id="prev" title="Vorherige Seite">◀</button>
     <select id="page"></select>
-    <button id="next" title="Next page">▶</button>
+    <button id="next" title="Nächste Seite">▶</button>
     <span class="grow"></span>
-    <button id="download" class="primary">Download PDF</button>
+    <button id="download" class="primary">PDF herunterladen</button>
   </div>
-  <iframe id="preview" title="Page preview"></iframe>
+  <iframe id="preview" title="Seitenvorschau"></iframe>
 </main>
 <script type="module" src="src/app.js"></script>
 </body>
