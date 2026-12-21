@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>editors</title><pre id="out">running</pre>
-<iframe id="app" style="width:1200px;height:800px" src="../../index.html"></iframe>
+<iframe id="app" style="width:1200px;height:800px" src="../../index.html?nofetch"></iframe>
 <script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
@@ -49,6 +49,14 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   const state = doc().getElementById("state");
   state.value = "DE-BY"; fire(state, "change");
   await until(() => app().holiday_source?.state === "DE-BY" && app().holidays.some(h => h.name === "Friedensfest" && h.date === "2027-08-08"), "holidays loaded for Bayern");
+  // opening a project loads the chosen state's holidays (stubbed server); there is no "Standard" button any more
+  if (doc().getElementById("reset-holidays")) throw new Error("the default button should be gone");
+  win().calGen.update(p => { p.state = "DE-HE"; delete p.holiday_source; });
+  win().fetch = async url => String(url).includes("DE-HE")
+    ? { ok: true, json: async () => [{ startDate: "2027-05-27", endDate: "2027-05-27", type: "Public", name: [{ language: "DE", text: "Fronleichnam" }], nationwide: false }] }
+    : realFetch(url);
+  await win().calGen.ensureHolidays();
+  await until(() => app().holiday_source?.state === "DE-HE" && app().holidays.some(h => h.name === "Fronleichnam" && h.date === "2027-05-27"), "ensureHolidays loaded Hessen");
   open("Projekt");
   // colours live in the first tab
   const day0 = await until(() => doc().querySelector('input[data-day="0"]'), "weekday colour inputs");

@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>info</title><pre id="out">running</pre>
-<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html?nofetch"></iframe>
 <script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };

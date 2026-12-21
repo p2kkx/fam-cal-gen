@@ -1,5 +1,6 @@
 import { ruleDate, formatDate } from "../rules.js";
-import { STATES, fetchHolidays, replacePublicHolidays } from "../holidays_api.js";
+import { STATES } from "../holidays_api.js";
+import { loadHolidays } from "../holidays_sync.js";
 import { resolveYear } from "../app.js";
 import { esc } from "../dom.js";
 
@@ -15,24 +16,23 @@ export const holidaySection = {
       <p class="hint">Beim Wechsel des Bundeslands werden die gesetzlichen Feiertage automatisch von openholidaysapi.org (offene Daten) geladen. Übertragen werden nur Jahr und Bundesland.
         Mit dem Haken in der ersten Spalte bestimmst du, welche Tage im Kalender erscheinen. Feiertage sind orange, andere Tage blau; an Feiertagen unter der Woche ist die Kita zu.</p>
       <table id="holidays"><thead><tr><th title="Im Kalender anzeigen">Zeigen</th><th>Name</th><th title="Gesetzlicher Feiertag">Feiertag</th><th>Datum</th></tr></thead><tbody></tbody></table>
-      <p><button id="add-holiday">+ Hinzufügen</button> <button id="reset-holidays">Standard (Baden-Württemberg)</button></p>`;
+      <p><button id="add-holiday">+ Hinzufügen</button></p>`;
     const body = box.querySelector("tbody"), status = box.querySelector("#holiday-status");
     const nameOf = code => STATES.find(s => s.code === code)?.name || "";
     const stateName = () => nameOf(project.state);
-    const stale = project.holiday_source && project.holiday_source.year !== year();
-    if (project.holiday_source) status.textContent = stale
-      ? `⚠ Geladen für ${project.holiday_source.year}. Ändere das Jahr oder wähle das Bundesland erneut, um die Feiertage für ${year()} zu laden.` : `✓ Geladen für ${nameOf(project.holiday_source.state)} ${project.holiday_source.year}.`;
+    const stale = project.holiday_source && (project.holiday_source.year !== year() || project.holiday_source.state !== project.state);
+    status.textContent = !project.holiday_source ? "ℹ Noch nicht geladen: es gelten die eingebauten Feiertage für Baden-Württemberg (Internet nötig zum Laden)."
+      : stale ? `⚠ Geladen für ${nameOf(project.holiday_source.state)} ${project.holiday_source.year}. Wähle das Bundesland erneut, um die Feiertage für ${year()} zu laden.` : `✓ Geladen für ${nameOf(project.holiday_source.state)} ${project.holiday_source.year}.`;
 
-    box.querySelector("#state").onchange = async e => {  // a new state loads its holidays right away
+    box.querySelector("#state").onchange = async e => {  // the chosen state is always loaded and set
       const code = e.target.value;
-      update(p => { p.state = code; });
       status.textContent = `Feiertage ${year()} für ${nameOf(code)} werden geladen …`;
       try {
-        const list = await fetchHolidays(year(), code);
-        update(p => { p.holidays = replacePublicHolidays(p.holidays, list); p.holiday_source = { state: code, year: year() }; });
+        await loadHolidays(project, update, code, year());
         this.render(box, { project, update });
       } catch (err) {
-        status.textContent = `⚠ ${err.message}. Die bisherigen Einträge bleiben erhalten (Offline-Standard: Baden-Württemberg). Wähle das Bundesland erneut, um es noch einmal zu versuchen.`;
+        update(p => { p.state = code; });
+        status.textContent = `⚠ ${err.message}. Die bisherigen Einträge bleiben erhalten. Wähle das Bundesland erneut, um es noch einmal zu versuchen.`;
       }
     };
 
@@ -67,12 +67,6 @@ export const holidaySection = {
       });
     };
     box.querySelector("#add-holiday").onclick = () => { update(p => p.holidays.push({ name: "Neuer Tag", holiday: false, fixed: "01-01", custom: true })); draw(); };
-    box.querySelector("#reset-holidays").onclick = async () => {
-      if (!confirm("Alle Feiertage durch den Standard (Baden-Württemberg) ersetzen?")) return;
-      const d = await (await fetch(new URL("../../defaults/common_holiday.json", import.meta.url))).json();
-      update(p => { p.holidays = d.holidays; p.state = "DE-BW"; delete p.holiday_source; });
-      this.render(box, { project, update });
-    };
     draw();
   },
 };

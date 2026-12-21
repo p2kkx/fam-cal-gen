@@ -7,6 +7,7 @@ import { photosSection, addPhotos, redraws } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { backupSection, exportZip, importZip, wipe } from "./backup.js";
+import { ensureHolidays } from "./holidays_sync.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
 import { buildImg, photoFiles, enabledCount } from "./photos/sync.js";
@@ -83,8 +84,9 @@ async function main() {
   registerSection(backgroundSection);
   registerSection(printSection);
   registerSection(backupSection);
-  window.calGen = { state, update, renderAll, photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
+  window.calGen = { state, update, renderAll, ensureHolidays: () => ensureHolidays(state.project, update), photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
   window.calGen.persistRequested = true;
+  if (!location.search.includes("nofetch")) window.calGen.ensureHolidays().catch(() => {});  // opening or creating a project: load the chosen state's holidays (the Feiertage tab shows the status)
   navigator.storage?.persist?.().then(ok => { window.calGen.persisted = ok; }, () => {});  // ask the browser not to evict our data
 
   const pick = $("page");

@@ -1,4 +1,4 @@
-import { fetchHolidays, replacePublicHolidays } from "../holidays_api.js";
+import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
 
@@ -36,14 +36,12 @@ export const projectSection = {
       const y = Number(year.value);
       update(p => { p.year = y; });
       clearTimeout(timer);
-      const src = project.holiday_source;
-      if (!src || src.year === y) return;
+      if (holidaysCurrent(project)) return;
       status.textContent = `Feiertage werden für ${y} neu geladen …`;
       timer = setTimeout(async () => {  // loaded holidays are dated: reload them for the new year
         try {
-          const list = await fetchHolidays(y, src.state);
           if (project.year !== y) return;  // the year changed again meanwhile
-          update(p => { p.holidays = replacePublicHolidays(p.holidays, list); p.holiday_source = { state: src.state, year: y }; });
+          await loadHolidays(project, update, project.state, y);
           status.textContent = `✓ Feiertage für ${y} geladen.`;
         } catch (e) {
           status.textContent = `⚠ Feiertage für ${y} konnten nicht geladen werden (${e.message}). Im Kalender fehlen sie, bis du sie unter „Feiertage“ neu lädst.`;
