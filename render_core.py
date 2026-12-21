@@ -5,6 +5,7 @@ Artwork folders under img_root: cover/ (1 image) and 01_januar ... 12_dezember (
 """
 import calendar
 import io
+import json
 import math
 import os
 import random
@@ -35,13 +36,21 @@ COL = ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8
 # day bubble colours: Kita closing day grey-blue, public holiday orange-red, other notable day blue
 BUBBLE = {"kita": "#D3D9E3", "holiday": "#F5A98A", "other": "#B3D0F0"}
 
-# season: (label, main colour, dark colour, light background)
-SEASONS = {
-    "winter": ("WINTER", "#3B7FC4", "#2A5F9A", "#E3EEF9"),
-    "spring": ("FRÜHLING", "#6BAE4F", "#4A8A33", "#E6F3DF"),
-    "summer": ("SOMMER", "#F2B705", "#C48F00", "#FFF4CC"),
-    "autumn": ("HERBST", "#EE7A22", "#C65D0E", "#FDEBDA"),
-}
+SEASONS = {}  # season: (label, main colour, dark colour, light background); filled from the scenes by set_scenes()
+SCENES = {}
+
+
+def set_scenes(scenes):
+    """Make `scenes` (see default_scenes.json) the active season backgrounds and colours."""
+    SCENES.clear()
+    SCENES.update(scenes)
+    for name, sc in scenes["seasons"].items():
+        SEASONS[name] = (sc["label"], sc["main"], sc["dark"], sc["light"])
+
+
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "default_scenes.json"), encoding="utf-8") as _f:
+    DEFAULT_SCENES = json.load(_f)
+set_scenes(DEFAULT_SCENES)
 
 
 # astronomical season starts (month, day); approximate fixed dates, fine for a wall calendar
@@ -203,20 +212,20 @@ def draw_art(c, month, x, y, w, h, season, gh=0.35):
 
     gh: ground height as a fraction of h. Trees are always rooted in the ground."""
     k = gh / 0.35  # scale for trees and ground decoration
-    rnd = random.Random(month * 7919)
+    sc = SCENES["seasons"][season]
+    rnd = random.Random(month * 7919 if sc.get("seed") is None else sc["seed"])
     c.saveState()
     p = c.beginPath()
     p.rect(x, y, w, h)
     c.clipPath(p, stroke=0, fill=0)
-    sky = {"winter": "#BFDDF5", "spring": "#CDEBFA", "summer": "#9FD8F7", "autumn": "#FCE3C4"}[season]
-    ground = {"winter": "#F4F8FC", "spring": "#8CC96B", "summer": "#9BD05A", "autumn": "#C98A3C"}[season]
+    sky, ground = sc["sky"], sc["ground"]
     c.setFillColor(hexc(sky))
     c.rect(x, y, w, h, stroke=0, fill=1)
     c.translate(x, y)
 
-    for i in range(4):
+    for i in range(sc["clouds"]):
         cloud(c, rnd.uniform(0.05, 0.9) * w, h * rnd.uniform(0.72, 0.92), h * 0.03)
-    if season in ("summer", "spring"):
+    if sc["sun"]:
         sun(c, w * 0.85, h * 0.8, h * 0.07)
 
     # hills
@@ -232,29 +241,24 @@ def draw_art(c, month, x, y, w, h, season, gh=0.35):
     c.drawPath(hill, stroke=0, fill=1)
 
     # trees
-    crowns = {"winter": "#2F6E4B", "spring": "#7DC95E", "summer": "#3E9B3E",
-              "autumn": ["#E8731A", "#F2A31B", "#C94F12"]}[season]
+    crowns = sc["crowns"]
     for i in range(7):
         tx = w * (0.08 + i * 0.14) + rnd.uniform(-20, 20)
         th = h * rnd.uniform(0.35, 0.5) * (0.6 + 0.4 * k)
-        col = rnd.choice(crowns) if isinstance(crowns, list) else crowns
-        tree(c, tx, h * (gh - 0.13 * k + rnd.uniform(0, 0.05 * k)), th, col, style="fir" if season == "winter" else "round")
+        col = rnd.choice(crowns) if len(crowns) > 1 else crowns[0]
+        tree(c, tx, h * (gh - 0.13 * k + rnd.uniform(0, 0.05 * k)), th, col, style=sc["tree_style"])
 
     # foreground decoration
-    if season == "spring":
-        for i in range(40):
-            flower(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.2 * k), h * 0.012,
-                   rnd.choice(["#FF8FB1", "#FFFFFF", "#FFB347", "#C28AF2"]))
-    elif season == "summer":
-        for i in range(30):
-            flower(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.2 * k), h * 0.015,
-                   rnd.choice(["#FFE066", "#FF6B6B", "#FFFFFF"]), "#C47A00")
-    elif season == "autumn":
-        for i in range(70):
-            leaf(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.9), h * 0.016,
-                 rnd.choice(["#E8731A", "#F2A31B", "#C94F12", "#B5381A"]), rnd.uniform(0, 360))
+    n, cols = sc["decoration_count"], sc["decoration_colors"]
+    if sc["decoration"] == "flowers":
+        for i in range(n):
+            flower(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.2 * k), h * (0.012 if season == "spring" else 0.015),
+                   rnd.choice(cols), sc["decoration_centre"])
+    elif sc["decoration"] == "leaves":
+        for i in range(n):
+            leaf(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.9), h * 0.016, rnd.choice(cols), rnd.uniform(0, 360))
     else:
-        for i in range(90):
+        for i in range(n):
             snowflake(c, rnd.uniform(0, w), rnd.uniform(0, h), h * rnd.uniform(0.008, 0.02))
     c.restoreState()
 
@@ -410,12 +414,12 @@ def cover_choice(art_dir):
 
 def draw_cover(c, year, name, art_dir, f_reg, f_bold):
     art_h = PAGE_H / 2
-    c.setFillColor(hexc("#FFFBF2"))
+    c.setFillColor(hexc(SCENES["cover_bg"]))
     c.rect(-BLEED, -BLEED, PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED, stroke=0, fill=1)
     cover = cover_choice(art_dir)
     if cover:
         draw_artwork(c, cover[0], -BLEED, PAGE_H - art_h, COVER_W, COVER_H, max_px=3500, adjust=cover[1])
-    else:  # no cover image: four seasons side by side
+    elif SCENES["cover_uses_scenes"]:  # no cover image: four seasons side by side
         order = [("spring", 4), ("summer", 7), ("autumn", 10), ("winter", 1)]
         sw = PAGE_W / 4
         for i, (sn, m) in enumerate(order):
@@ -599,6 +603,7 @@ def render_pdf(project, pages, img_root):
     """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README)."""
     global IMG
     IMG = project.get("img") or {"images": {}}
+    set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
     f_reg, f_bold = fonts()
     ev = events_for(year, project["holidays"], project["closing_days"])
