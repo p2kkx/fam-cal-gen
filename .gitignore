@@ -1,0 +1,3 @@
+__pycache__/
+*.pdf
+!tests/reference_2027.pdf
