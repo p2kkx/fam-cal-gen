@@ -1,4 +1,4 @@
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+import { esc } from "../dom.js";
 
 export const closingSection = {
   id: "closing", title: "Schließtage",
@@ -14,8 +14,8 @@ export const closingSection = {
       project.closing_days.forEach((c, i) => {
         const tr = document.createElement("tr");
         tr.innerHTML = `<td><input type="text" value="${esc(c.name)}"></td>
-          <td><input type="date" value="${c.from ?? c.date ?? ""}"></td>
-          <td><input type="date" value="${c.to ?? ""}"></td>
+          <td><input type="date" value="${esc(c.from ?? c.date ?? "")}"></td>
+          <td><input type="date" value="${esc(c.to ?? "")}"></td>
           <td><button title="Löschen">✕</button></td>`;
         const [name, from, to] = tr.querySelectorAll("input");
         const apply = () => {
@@ -31,8 +31,7 @@ export const closingSection = {
       });
     };
     box.querySelector("#add-closing").onclick = () => {
-      const today = new Date().toISOString().slice(0, 10);
-      update(p => p.closing_days.push({ name: "Geschlossen", date: today }));
+      update(p => p.closing_days.push({ name: "Geschlossen", date: `${p.year}-01-01` }));  // inside the project year, so it shows up
       draw();
     };
     box.querySelector("#reset-closing").onclick = async () => {

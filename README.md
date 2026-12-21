@@ -1,4 +1,4 @@
-# Kalender-Generator (cal-gen-web)
+# Kita Kalender Generator (cal-gen-web)
 
 Browser version of [cal-gen](../cal-gen): a Kita wall calendar (A3, Wire-O, print-ready PDF with bleed) that is edited
 completely in the browser. No server, no accounts. Photos and data never leave the device.

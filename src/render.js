@@ -10,8 +10,9 @@ worker.onmessage = ({ data }) => {
   waiting.delete(data.id);
   if (data.error) w.reject(new Error(data.error));
   else if (w.raw) w.resolve(data);
-  else w.resolve(data.id === latest ? new Blob([data.pdf], { type: "application/pdf" }) : null);
+  else w.resolve(w.final || data.id === latest ? new Blob([data.pdf], { type: "application/pdf" }) : null);  // previews: only the newest counts
 };
+worker.onerror = e => onStatus.handler({ text: "Das Programm konnte nicht gestartet werden: " + (e.message || "Worker-Fehler") });
 
 const call = (msg, transfer) => new Promise((resolve, reject) => {
   const id = ++nextId;
@@ -23,12 +24,12 @@ export const zipFiles = async files => new Blob([(await call({ type: "zip", file
 /** ZIP Blob -> [{path, bytes: Uint8Array}] */
 export const unzipBlob = async blob => (await call({ type: "unzip", bytes: new Uint8Array(await blob.arrayBuffer()) })).files;
 
+/** PDF of `pages`. Previews (final = false) resolve with null when a newer preview was requested meanwhile; final renders never do. */
 export function render(project, pages, { files, clearImg, final = false } = {}) {
   const id = ++nextId;
   if (!final) latest = id;
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve: b => resolve(final && b === null ? null : b), reject });
-    if (final) latest = id;
+    waiting.set(id, { resolve, reject, final });
     worker.postMessage({ id, project, pages, files, clearImg });
   });
 }

@@ -37,9 +37,7 @@ export async function mountCrop(box, { project, id, page, update }) {
     ctx.rotate((rotate * Math.PI) / 180);
     ctx.drawImage(bitmap, (-bitmap.width / 2) * s, (-bitmap.height / 2) * s, bitmap.width * s, bitmap.height * s);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // dpi of the crop measured on the original size when known (the stored copy may be smaller)
-    const scale = (photo.width || bitmap.width) / bitmap.width;
-    const low = cropDpi({ left: b.left * scale, right: b.right * scale }, frame.widthMm) < minDpi;
+    const low = cropDpi(b, frame.widthMm) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
     box.querySelector("#crop-low").hidden = !low;
     canvas.style.outline = low ? "3px solid #d1353a" : "3px solid #e6c200";
     box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";

@@ -1,7 +1,8 @@
-// Project backup: export / import as a ZIP. project.json restores everything; the other JSON files are the
-// formats of the command-line tool (calendar.json etc.) for people who want to reuse them there.
+// Project backup: export / import as a ZIP. project.json restores everything. The other JSON files are
+// human-readable copies (calendar.json, scenes.json …); the CLI cannot read the dated holidays or the photo paths.
 import { zipFiles, unzipBlob } from "./render.js";
-import { getPhoto, putPhoto, putProject, clearAll, allPhotoIds } from "./store.js";
+import { getPhoto, replaceAll, clearAll, allPhotoIds } from "./store.js";
+import { validateProject } from "./validate.js";
 import { buildImg } from "./photos/sync.js";
 
 const text = obj => new TextEncoder().encode(JSON.stringify(obj, null, 1) + "\n");
@@ -20,12 +21,6 @@ export async function exportZip(project, includePhotos) {
   return zipFiles(files);
 }
 
-const isObj = v => v && typeof v === "object" && !Array.isArray(v);
-function validate(p) {
-  if (!isObj(p) || typeof p.name !== "string" || !Number.isInteger(p.year) || !Array.isArray(p.holidays) || !Array.isArray(p.closing_days)
-    || !isObj(p.scenes) || !isObj(p.scenes.seasons) || !isObj(p.slots) || !isObj(p.photos)) throw new Error("Das ist keine gültige Sicherungsdatei dieses Programms.");
-}
-
 /** Replace the stored project by the one in the ZIP. Throws (and changes nothing) when the file is not valid. */
 export async function importZip(file) {
   let files;
@@ -33,15 +28,14 @@ export async function importZip(file) {
   const entry = files.find(f => f.path === "project.json");
   if (!entry) throw new Error("Das ist keine gültige Sicherungsdatei dieses Programms (project.json fehlt).");
   const project = JSON.parse(new TextDecoder().decode(entry.bytes));
-  validate(project);
+  validateProject(project);
   const photos = new Map(files.filter(f => f.path.startsWith("photos/")).map(f => [f.path.slice(7, -4), f.bytes]));
   for (const id of Object.keys(project.photos)) if (!photos.has(id)) {  // exported without photos: forget the missing ones
     delete project.photos[id];
     for (const slots of Object.values(project.slots)) slots.forEach((s, i) => { if (s === id) slots[i] = null; });
   }
-  await clearAll();
-  for (const [id, bytes] of photos) if (project.photos[id]) await putPhoto(id, new Blob([bytes], { type: "image/jpeg" }));
-  await putProject(project);
+  const blobs = new Map([...photos].filter(([id]) => project.photos[id]).map(([id, bytes]) => [id, new Blob([bytes], { type: "image/jpeg" })]));
+  await replaceAll(project, blobs);
 }
 
 export const wipe = clearAll;
@@ -50,7 +44,7 @@ export const backupSection = {
   id: "backup", title: "Sichern",
   render(box, { project }) {
     box.innerHTML = `<h2>Projekt sichern</h2>
-      <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst oder den Rechner wechselst, ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
+      <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst, den Rechner wechselst oder der Browser lange nicht benutzt wurde (Safari löscht dann Webseiten-Daten), ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
       <p><button id="export-photos" class="primary">Sicherung mit Fotos herunterladen</button></p>
       <p><button id="export-plain">Sicherung ohne Fotos herunterladen</button></p>
       <h3>Wiederherstellen</h3>
@@ -59,9 +53,11 @@ export const backupSection = {
     const status = box.querySelector("#backup-status");
     const download = async withPhotos => {
       status.textContent = "Wird erstellt …";
-      const blob = await exportZip(project, withPhotos);
-      Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `kalender-${project.year}${withPhotos ? "" : "-ohne-fotos"}.zip` }).click();
-      status.textContent = "✓ Sicherung heruntergeladen.";
+      try {
+        const blob = await exportZip(project, withPhotos);
+        Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `kalender-${project.year}${withPhotos ? "" : "-ohne-fotos"}.zip` }).click();
+        status.textContent = "✓ Sicherung heruntergeladen.";
+      } catch (e) { status.textContent = "⚠ Sicherung fehlgeschlagen: " + e.message; }
     };
     box.querySelector("#export-photos").onclick = () => download(true);
     box.querySelector("#export-plain").onclick = () => download(false);

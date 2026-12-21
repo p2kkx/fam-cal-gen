@@ -1,8 +1,11 @@
 // Editor for the season scenes (scenes.json): colours, trees, clouds, sun, decoration, seed, cover background.
+import { esc } from "../dom.js";
+
 const SEASON_NAMES = { winter: "Winter", spring: "Frühling", summer: "Sommer", autumn: "Herbst" };
 const SEASON_MONTH = { winter: "01", spring: "04", summer: "07", autumn: "10" };  // month page that shows the season
 const DECORATION = { flowers: "Blumen", leaves: "Laub", snow: "Schnee" };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const row = (label, control) => `<label class="row"><span>${label}</span>${control}</label>`;
 
 export const backgroundSection = {
   id: "backgrounds", title: "Hintergründe",
@@ -11,41 +14,51 @@ export const backgroundSection = {
     let name = box.dataset.season || "summer";
     box.innerHTML = `<h2>Hintergründe</h2>
       <p class="hint">Die gezeichneten Landschaften erscheinen hinter den Fotos, auf den Jahreszeiten-Schildern und auf Seiten ohne Fotos.</p>
-      <label>Jahreszeit<select id="season">${Object.entries(SEASON_NAMES).map(([k, v]) => `<option value="${k}" ${k === name ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <div class="seasons" role="tablist">${Object.entries(SEASON_NAMES).map(([k, v]) => `<button role="tab" data-season="${k}" class="${k === name ? "active" : ""}">${v}</button>`).join("")}</div>
       <div id="season-fields"></div>
-      <h3>Titelseite</h3>
-      <label>Hintergrundfarbe<input type="color" id="cover-bg" value="${scenes.cover_bg}"></label>
-      <label class="check"><input type="checkbox" id="cover-scenes" ${scenes.cover_uses_scenes ? "checked" : ""}> Ohne Titelbild die vier Jahreszeiten zeigen</label>
-      <p><button id="reset-scenes">Standard wiederherstellen</button></p>`;
+      <fieldset class="group"><legend>Titelseite</legend>
+        ${row("Hintergrundfarbe", `<input type="color" id="cover-bg" value="${esc(scenes.cover_bg)}">`)}
+        <label class="row check"><span>Ohne Titelbild die vier Jahreszeiten zeigen</span><input type="checkbox" id="cover-scenes" ${scenes.cover_uses_scenes ? "checked" : ""}></label>
+      </fieldset>
+      <p class="actions"><button id="reset-scenes">Alle Hintergründe zurücksetzen</button></p>`;
     const fields = box.querySelector("#season-fields");
 
     const set = (key, value) => update(p => { p.scenes.seasons[name][key] = value; });
-    const colorRow = (label, key) => `<label>${label}<input type="color" data-k="${key}" value="${scenes.seasons[name][key]}"></label>`;
+    const color = key => `<input type="color" data-k="${key}" value="${esc(scenes.seasons[name][key])}">`;
 
     const draw = () => {
       const s = scenes.seasons[name];
       fields.innerHTML = `
-        ${colorRow("Himmel", "sky")}${colorRow("Boden", "ground")}
-        <label>Baumkronen (Farben)<span id="crowns" class="colors"></span></label>
-        <label>Baumart<select data-k="tree_style"><option value="round" ${s.tree_style === "round" ? "selected" : ""}>Laubbaum</option><option value="fir" ${s.tree_style === "fir" ? "selected" : ""}>Tanne</option></select></label>
-        <label>Wolken<input type="range" min="0" max="10" data-k="clouds" value="${s.clouds}"></label>
-        <label class="check"><input type="checkbox" data-k="sun" ${s.sun ? "checked" : ""}> Sonne</label>
-        <label>Dekoration<select data-k="decoration">${Object.entries(DECORATION).map(([k, v]) => `<option value="${k}" ${k === s.decoration ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Menge<input type="range" min="0" max="200" data-k="decoration_count" value="${s.decoration_count}"></label>
-        <label>Dekorationsfarben<span id="decor" class="colors"></span></label>
-        ${colorRow("Blütenmitte", "decoration_centre")}
-        <label>Zufallswert <input type="number" id="seed" value="${s.seed ?? ""}" placeholder="Standard" style="width:8em"> <button id="reroll">Neu würfeln</button></label>
-        <h3>Farben der Jahreszeit</h3>
-        <label>Beschriftung<input type="text" data-k="label" value="${esc(s.label)}"></label>
-        ${colorRow("Hauptfarbe", "main")}${colorRow("Dunkel", "dark")}${colorRow("Seitenhintergrund", "light")}`;
+        <fieldset class="group"><legend>Landschaft</legend>
+          ${row("Himmel", color("sky"))}
+          ${row("Boden", color("ground"))}
+          ${row("Baumkronen", `<span id="crowns" class="colors"></span>`)}
+          ${row("Baumart", `<select data-k="tree_style"><option value="round" ${s.tree_style === "round" ? "selected" : ""}>Laubbaum</option><option value="fir" ${s.tree_style === "fir" ? "selected" : ""}>Tanne</option></select>`)}
+          ${row("Wolken", `<span class="slider"><input type="range" min="0" max="10" data-k="clouds" value="${esc(s.clouds)}"><output>${esc(s.clouds)}</output></span>`)}
+          <label class="row check"><span>Sonne</span><input type="checkbox" data-k="sun" ${s.sun ? "checked" : ""}></label>
+        </fieldset>
+        <fieldset class="group"><legend>Dekoration</legend>
+          ${row("Art", `<select data-k="decoration">${Object.entries(DECORATION).map(([k, v]) => `<option value="${k}" ${k === s.decoration ? "selected" : ""}>${v}</option>`).join("")}</select>`)}
+          ${row("Menge", `<span class="slider"><input type="range" min="0" max="200" data-k="decoration_count" value="${esc(s.decoration_count)}"><output>${esc(s.decoration_count)}</output></span>`)}
+          ${row("Farben", `<span id="decor" class="colors"></span>`)}
+          ${row("Blütenmitte", color("decoration_centre"))}
+          ${row("Zufallswert", `<span class="colors"><input type="number" id="seed" value="${esc(s.seed ?? "")}" placeholder="Standard"><button id="reroll" title="Neue zufällige Anordnung">🎲 Würfeln</button></span>`)}
+        </fieldset>
+        <fieldset class="group"><legend>Farben der Jahreszeit</legend>
+          ${row("Beschriftung", `<input type="text" data-k="label" value="${esc(s.label)}">`)}
+          ${row("Hauptfarbe", color("main"))}
+          ${row("Dunkel", color("dark"))}
+          ${row("Seitenhintergrund", color("light"))}
+        </fieldset>`;
       fields.querySelectorAll("[data-k]").forEach(el => {
         const k = el.dataset.k;
         const read = () => (el.type === "checkbox" ? el.checked : el.type === "range" ? Number(el.value) : el.value);
-        el[el.type === "checkbox" || el.tagName === "SELECT" ? "onchange" : "oninput"] = () => set(k, read());
+        const handler = () => { set(k, read()); if (el.type === "range") el.nextElementSibling.textContent = el.value; };
+        el[el.type === "checkbox" || el.tagName === "SELECT" ? "onchange" : "oninput"] = handler;
       });
       colorList(fields.querySelector("#crowns"), "crowns");
       colorList(fields.querySelector("#decor"), "decoration_colors");
-      fields.querySelector("#seed").oninput = e => set("seed", e.target.value === "" ? null : Math.trunc(Number(e.target.value)));
+      fields.querySelector("#seed").oninput = e => set("seed", e.target.value === "" ? null : Math.abs(Math.trunc(Number(e.target.value))));
       fields.querySelector("#reroll").onclick = () => { set("seed", Math.floor(Math.random() * 1e6)); draw(); };
     };
 
@@ -56,22 +69,20 @@ export const backgroundSection = {
         inp.oninput = () => update(p => { p.scenes.seasons[name][key][i] = inp.value; });
         el.append(inp);
       });
-      const add = Object.assign(document.createElement("button"), { textContent: "+", title: "Farbe hinzufügen" });
-      add.onclick = e => { e.preventDefault(); update(p => p.scenes.seasons[name][key].push(list[list.length - 1] || "#ffffff")); draw(); };
-      el.append(add);
-      if (list.length > 1) {
-        const del = Object.assign(document.createElement("button"), { textContent: "−", title: "Letzte Farbe entfernen" });
-        del.onclick = e => { e.preventDefault(); update(p => p.scenes.seasons[name][key].pop()); draw(); };
-        el.append(del);
-      }
+      const btn = (text, title, fn) => { const b = Object.assign(document.createElement("button"), { textContent: text, title, className: "mini" }); b.onclick = e => { e.preventDefault(); fn(); draw(); }; el.append(b); };
+      btn("+", "Farbe hinzufügen", () => update(p => p.scenes.seasons[name][key].push(list[list.length - 1] || "#ffffff")));
+      if (list.length > 1) btn("−", "Letzte Farbe entfernen", () => update(p => p.scenes.seasons[name][key].pop()));
     }
 
-    const season = box.querySelector("#season");
-    season.onchange = () => {
-      name = season.value; box.dataset.season = name; draw();
-      const page = document.getElementById("page");
-      page.value = SEASON_MONTH[name]; page.onchange();  // show a month of this season
-    };
+    box.querySelectorAll(".seasons button").forEach(b => {
+      b.onclick = () => {
+        name = b.dataset.season; box.dataset.season = name;
+        box.querySelectorAll(".seasons button").forEach(x => x.classList.toggle("active", x === b));
+        draw();
+        const page = document.getElementById("page");
+        page.value = SEASON_MONTH[name]; page.onchange();  // show a month of this season
+      };
+    });
     box.querySelector("#cover-bg").oninput = e => update(p => { p.scenes.cover_bg = e.target.value; });
     box.querySelector("#cover-scenes").onchange = e => update(p => { p.scenes.cover_uses_scenes = e.target.checked; });
     box.querySelector("#reset-scenes").onclick = async () => {

@@ -55,3 +55,20 @@ dialog h2 { margin-top: 0; }
 tr.off td { opacity: .5; }
 label .hint { display: block; font-weight: 400; margin-top: 2px; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 16px; border-radius: 6px; max-width: 480px; z-index: 10; }
+/* rows: label left, control right */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0; font-weight: 400; }
+.row > span:first-child { flex: 1; }
+.row input[type=color] { width: 44px; height: 28px; padding: 0; border: 1px solid #bbb; border-radius: 4px; background: none; cursor: pointer; }
+.row select, .row input[type=text] { width: 150px; padding: 4px; font: inherit; }
+.row input[type=number] { width: 90px; padding: 4px; font: inherit; }
+.row .colors { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
+.slider { display: inline-flex; align-items: center; gap: 8px; }
+.slider input { width: 120px; }
+.slider output { width: 2.5em; text-align: right; color: #555; }
+fieldset.group { border: 1px solid #ddd; border-radius: 6px; margin: 10px 0; padding: 2px 12px 8px; background: #fff; }
+fieldset.group legend { font-weight: 600; padding: 0 6px; }
+.seasons { display: flex; gap: 4px; margin: 8px 0; }
+.seasons button { flex: 1; border: 1px solid #ccc; background: #fff; border-radius: 6px; padding: 6px 0; }
+.seasons button.active { background: #3b7fc4; color: #fff; border-color: #3b7fc4; }
+button.mini { padding: 1px 8px; }
+.actions { margin-top: 14px; }

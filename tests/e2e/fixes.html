@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>fixes</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 90000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+const png = (w, h, color) => new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); c.toBlob(b => r(new File([b], color.slice(1) + ".png", { type: "image/png" }))); });
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const app = win().calGen;
+  // 1. a full render survives a preview request that starts while it runs
+  const full = app.renderAll();
+  app.update(p => { p.name = "Race Kita"; });  // schedules a preview
+  doc().getElementById("next").click();
+  await sleep(600);
+  const blob = await full;
+  if (!blob || blob.size < 1000) throw new Error("final render was dropped");
+  // 7. redraws do not multiply: one upload = one redraw of the photos panel
+  doc().getElementById("page").value = "03"; doc().getElementById("page").dispatchEvent(new Event("change"));
+  [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Fotos").click();
+  await app.photos.addPhotos([await png(800, 600, "#cc3333"), await png(800, 600, "#33cc33")], "03");
+  await until(() => doc().querySelectorAll("#tray .photo").length === 2, "two photos");
+  for (let i = 0; i < 4; i++) { doc().querySelectorAll("#tray .photo")[0].click(); await sleep(100); }  // select / deselect = redraws
+  const before = app.photos.redraws();
+  await app.photos.addPhotos([await png(800, 600, "#3333cc")], "03");
+  await until(() => doc().querySelectorAll("#tray .photo").length === 3, "three photos");
+  const delta = app.photos.redraws() - before;
+  if (delta !== 1) throw new Error("expected 1 redraw per upload, got " + delta);
+  // leaving the Fotos section: a later upload must not draw over another section
+  [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Projekt").click();
+  await app.photos.addPhotos([await png(800, 600, "#cccc33")], "03");
+  await sleep(500);
+  if (doc().querySelector("#tray")) throw new Error("photos panel drawn over the Projekt section");
+  // 8. persistent storage was requested
+  if (!app.persistRequested) throw new Error("storage.persist() not requested");
+  document.getElementById("out").textContent = "PASS fixes";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

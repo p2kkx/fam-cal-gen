@@ -1,3 +1,5 @@
+import { esc } from "../dom.js";
+
 // Print settings: written to project.print and used by render_core.set_print (min_dpi only by the crop panel).
 export const DEFAULT_PRINT = { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 };
 export const PRINT_FIELDS = [
@@ -15,7 +17,7 @@ export const printSection = {
     const p = printOf(project);
     box.innerHTML = `<h2>Druckdaten</h2>
       <p class="hint">Das PDF ist für den Druck als A3-Wandkalender mit Wire-O-Bindung vorbereitet (Endformat 297 × 420 mm, Fotos 105 × 70 mm). Die Werte unten sind auf SAXOPRINT eingestellt und lassen sich ändern.</p>
-      ${PRINT_FIELDS.map(([k, label, min, max, step, hint]) => `<label>${label}<input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${p[k]}"><span class="hint">${hint}</span></label>`).join("")}
+      ${PRINT_FIELDS.map(([k, label, min, max, step, hint]) => `<label>${label}<input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${esc(p[k])}"><span class="hint">${hint}</span></label>`).join("")}
       <p id="print-size" class="hint"></p>
       <p><button id="print-reset">Standard wiederherstellen</button></p>`;
     const size = () => { const b = printOf(project).bleed_mm; box.querySelector("#print-size").textContent = `Datenformat im PDF: ${297 + 2 * b} × ${420 + 2 * b} mm (Endformat 297 × 420 mm plus Beschnitt).`; };

@@ -16,6 +16,7 @@ export function placements(project, pages) {
     const ids = project.slots[page] || [];
     ids.forEach((id, i) => {
       if (!id || !project.photos[id]) return;
+      if (page === "cover" && project.photos[id].crop?.disabled) return;  // left out: the drawn seasons are shown instead
       out.push(page === "cover" ? { page, id, path: `cover/${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${i + 1}_${id}.jpg` });
     });
   }

@@ -19,5 +19,12 @@ export async function fetchHolidays(year, stateCode, fetchFn = fetch) {
   return list;
 }
 
-/** Swap all public holidays of the list for `fetched`; notable days (holiday: false) stay. */
-export const replacePublicHolidays = (current, fetched) => [...fetched, ...current.filter(h => !h.holiday)];
+const SUNDAYS = h => h.easter === 0 || h.easter === 49;  // Easter and Whit Sunday: not legal holidays in the API, kept as notable days
+
+/** Swap the public holidays for `fetched`: notable days and the user's own entries (custom) stay, an "off" choice carries over by name. */
+export function replacePublicHolidays(current, fetched) {
+  const off = new Set(current.filter(h => h.off).map(h => h.name));
+  const kept = current.filter(h => !h.holiday || h.custom).map(h => (SUNDAYS(h) ? { ...h, holiday: false } : h));
+  const demoted = current.filter(h => h.holiday && !h.custom && SUNDAYS(h)).map(h => ({ ...h, holiday: false }));
+  return [...fetched.map(h => (off.has(h.name) ? { ...h, off: true } : h)), ...kept, ...demoted];
+}

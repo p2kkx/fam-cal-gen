@@ -9,9 +9,9 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
   const sc = () => win().calGen.state.project.scenes;
   [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Hintergründe").click();
-  await until(() => doc().getElementById("season"), "backgrounds section");
-  const season = doc().getElementById("season");
-  season.value = "summer"; fire(season, "change");
+  await until(() => doc().querySelector(".seasons"), "backgrounds section");
+  const season = doc().querySelector(".seasons [data-season=summer]");
+  season.click();
   await until(() => doc().getElementById("page").value === "07", "preview jumps to a summer month");
   const first = await until(() => doc().getElementById("preview").src, "preview");
   const sky = await until(() => doc().querySelector('input[data-k="sky"]'), "sky input");

@@ -13,6 +13,7 @@ const tx = async (store, mode, fn) => {
     const req = fn(t.objectStore(store));
     t.oncomplete = () => { db.close(); resolve(req?.result); };
     t.onerror = () => reject(t.error);
+    t.onabort = () => { db.close(); reject(t.error || new Error("Speichern im Browser fehlgeschlagen (Speicher voll?)")); };
   });
 };
 
@@ -34,10 +35,26 @@ export const putPhoto = (id, blob) => tx("photos", "readwrite", s => s.put(blob,
 export const getPhoto = id => tx("photos", "readonly", s => s.get(id));
 export const deletePhoto = id => tx("photos", "readwrite", s => s.delete(id));
 export const allPhotoIds = () => tx("photos", "readonly", s => s.getAllKeys());
+/** Replace the stored project and photos (Map id -> Blob). The new data is written before anything old is removed. */
+export async function replaceAll(project, photos) {
+  for (const [id, blob] of photos) await putPhoto(id, blob);
+  await putProject(project);
+  for (const id of await allPhotoIds()) if (!photos.has(id)) await deletePhoto(id);
+}
 export const clearAll = async () => { await tx("kv", "readwrite", s => s.clear()); await tx("photos", "readwrite", s => s.clear()); };
 
-let timer;
-export function saveProject(project) {  // debounced 300 ms
+let timer, pending;
+export function saveProject(project) {  // debounced 300 ms; flushed when the tab is hidden or closed
+  pending = project;
   clearTimeout(timer);
-  timer = setTimeout(() => putProject(project), 300);
+  timer = setTimeout(flushProject, 300);
+}
+export function flushProject() {
+  clearTimeout(timer);
+  if (pending) { const p = pending; pending = null; return putProject(p).catch(e => onSaveError.handler(e)); }
+}
+export const onSaveError = { handler: () => {} };
+export function flushOnLeave() {  // call once at startup
+  addEventListener("pagehide", flushProject);
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushProject(); });
 }

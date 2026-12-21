@@ -7,6 +7,9 @@ const MAX_PX = 3500;  // long edge of the stored working copy
 const urls = new Map();
 let selected = null;  // tray photo chosen for click-to-place
 let cropId = null;    // placed photo shown in the crop panel
+let active = null;    // the drawn photos panel: {box, page, redraw}
+let redrawCount = 0;
+export const redraws = () => redrawCount;
 
 const slotCount = page => (page === "cover" ? 1 : 4);
 const slotsOf = (project, page) => (project.slots[page] ||= Array(slotCount(page)).fill(null));
@@ -17,13 +20,17 @@ export async function addPhotos(files, page) {
   for (const file of files) {
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { continue; }  // not an image
-    const k = Math.min(1, MAX_PX / Math.max(bmp.width, bmp.height));
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
-    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const [ow, oh] = [bmp.width, bmp.height];  // close() resets the size to 0
+    const k = Math.min(1, MAX_PX / Math.max(ow, oh));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(ow * k), height: Math.round(oh * k) });
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);  // transparent PNGs become white, not black
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
     const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92));
     const id = "p" + Math.random().toString(36).slice(2, 10);
     await putPhoto(id, blob);
-    update(p => { p.photos[id] = { name: file.name, month: page, width: bmp.width, height: bmp.height }; });
+    update(p => { p.photos[id] = { name: file.name, month: page, width: ow, height: oh }; });
   }
   document.dispatchEvent(new Event("photos-changed"));
   if (!localStorage.getItem("cal-gen-web.backup-hint")) {
@@ -41,13 +48,14 @@ export const photosSection = {
     const slots = slotsOf(project, page);
     box.innerHTML = `<h2>${page === "cover" ? "Titelbild" : "Fotos für " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
       <div id="slots"></div>
+      <p class="hint">Foto aus der Ablage in einen Platz ziehen (oder Foto anklicken, dann den Platz). Platz anklicken zum Bearbeiten: ziehen = verschieben, Mausrad = zoomen, ⟲ ⟳ = drehen.</p>
       <div id="crop"></div>
       <h3>Ablage</h3>
       <div id="tray"><p class="hint empty">Fotos hierher ziehen oder <label class="link">Dateien wählen<input type="file" accept="image/*" multiple hidden></label></p></div>
       <p><button id="photos-next" class="primary">Fertig – nächste Seite ▶</button></p>`;
+    redrawCount++;
     const redraw = () => { this.render(box, { project }); };
-    const onChanged = () => (box.isConnected && state.page === page ? redraw() : document.removeEventListener("photos-changed", onChanged));
-    document.addEventListener("photos-changed", onChanged);
+    active = { box, page, redraw };
     const place = (id, i) => update(p => { const s = slotsOf(p, page); s[i] = id; });
 
     const slotsEl = box.querySelector("#slots");
@@ -100,14 +108,19 @@ export const photosSection = {
     tray.ondragover = e => e.preventDefault();
     tray.ondrop = async e => {
       e.preventDefault();
-      if (e.dataTransfer.files?.length) { await addPhotos([...e.dataTransfer.files], page); return redraw(); }
+      if (e.dataTransfer.files?.length) return addPhotos([...e.dataTransfer.files], page);  // redraws through photos-changed
       const d = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
       if (d && d.from !== "tray") { update(p => { slotsOf(p, page)[d.from] = null; }); redraw(); }
     };
-    tray.querySelector("input")?.addEventListener("change", async e => { await addPhotos([...e.target.files], page); redraw(); });
+    tray.querySelector("input")?.addEventListener("change", e => addPhotos([...e.target.files], page));
     box.querySelector("#photos-next").onclick = () => document.getElementById("next").click();
   },
 };
+
+// one listener for the whole page: redraw the panel only while it is the visible section of its page
+document.addEventListener("photos-changed", () => {
+  if (active && active.box.isConnected && state.section === "photos" && state.page === active.page) active.redraw();
+});
 
 // N = next page, unless typing
 document.addEventListener("keydown", e => {

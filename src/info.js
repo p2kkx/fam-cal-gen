@@ -1,4 +1,5 @@
 import { printOf } from "./editors/print.js";
+import { esc } from "./dom.js";
 
 export const REPO_URL = "";  // set when the repository exists
 
@@ -6,7 +7,7 @@ export function showInfo(project, openPrintSettings) {
   const p = printOf(project);
   const dlg = document.createElement("dialog");
   dlg.id = "info-dialog";
-  dlg.innerHTML = `<h2>Über den Kalender-Generator</h2>
+  dlg.innerHTML = `<h2>Über den Kita Kalender Generator</h2>
     <h3>Datenschutz</h3>
     <p>Die gesamte Verarbeitung findet <b>in deinem Browser</b> statt: Fotos zuschneiden, Kalender zeichnen und das PDF erzeugen. Deine Daten und Bilder
     <b>verlassen dein Gerät nie</b>; es gibt keinen Server, der sie empfangen könnte. Gespeichert wird nur in diesem Browser (und in der Sicherungsdatei, die du selbst herunterlädst).</p>
@@ -16,9 +17,9 @@ export function showInfo(project, openPrintSettings) {
     <p>Das PDF ist für den Druck optimiert (z. B. bei SAXOPRINT, A3-Wandkalender mit Wire-O-Bindung):</p>
     <table class="info-table">
       <tr><td>Endformat</td><td>297 × 420 mm (DIN A3, hoch)</td></tr>
-      <tr><td>Beschnitt</td><td>${p.bleed_mm} mm → Datenformat ${297 + 2 * p.bleed_mm} × ${420 + 2 * p.bleed_mm} mm, mit Endformat-Box (TrimBox)</td></tr>
-      <tr><td>Abstand zur Bindung</td><td>${p.binding_mm} mm oben</td></tr>
-      <tr><td>Fotos</td><td>105 × 70 mm, JPEG-Qualität ${p.jpeg_quality} %, Warnung unter ${p.min_dpi} dpi</td></tr>
+      <tr><td>Beschnitt</td><td>${esc(p.bleed_mm)} mm → Datenformat ${297 + 2 * Number(p.bleed_mm)} × ${420 + 2 * Number(p.bleed_mm)} mm, mit Endformat-Box (TrimBox)</td></tr>
+      <tr><td>Abstand zur Bindung</td><td>${esc(p.binding_mm)} mm oben</td></tr>
+      <tr><td>Fotos</td><td>105 × 70 mm, JPEG-Qualität ${esc(p.jpeg_quality)} %, Warnung unter ${esc(p.min_dpi)} dpi</td></tr>
       <tr><td>Auflösung im PDF</td><td>Monatsfotos bis 1800 px, Titelbild bis 3500 px (aus der gespeicherten Arbeitskopie mit höchstens 3500 px)</td></tr>
     </table>
     <p><button id="info-print">Druckeinstellungen ändern</button></p>

@@ -1,9 +1,9 @@
-import { loadProject, saveProject } from "./store.js";
+import { loadProject, saveProject, onSaveError, flushOnLeave } from "./store.js";
 import { render, onStatus } from "./render.js";
 import { projectSection } from "./editors/project.js";
 import { holidaySection } from "./editors/holidays.js";
 import { closingSection } from "./editors/closing.js";
-import { photosSection, addPhotos } from "./photos/tray.js";
+import { photosSection, addPhotos, redraws } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { backupSection, exportZip, importZip, wipe } from "./backup.js";
@@ -71,6 +71,8 @@ function showSection(id) {
 
 async function main() {
   initResizer($("resizer"));
+  flushOnLeave();
+  onSaveError.handler = e => { $("status").textContent = "⚠ Automatisches Speichern fehlgeschlagen: " + e.message; };
   $("info").onclick = () => showInfo(state.project, () => showSection("print"));
   onStatus.handler = ({ text }) => { $("status").textContent = text; };
   state.project = await loadProject();
@@ -81,7 +83,9 @@ async function main() {
   registerSection(backgroundSection);
   registerSection(printSection);
   registerSection(backupSection);
-  window.calGen = { state, update, renderAll, photos: { addPhotos }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
+  window.calGen = { state, update, renderAll, photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
+  window.calGen.persistRequested = true;
+  navigator.storage?.persist?.().then(ok => { window.calGen.persisted = ok; }, () => {});  // ask the browser not to evict our data
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));

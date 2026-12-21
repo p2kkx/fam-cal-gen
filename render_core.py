@@ -117,6 +117,8 @@ def rule_date(year, rule):
     """Resolve one date rule of common_holiday.json to a date in `year`."""
     if "fixed" in rule:
         m, d = rule["fixed"].split("-")
+        if (int(m), int(d)) == (2, 29) and not calendar.isleap(year):
+            return date(year, 2, 28)  # yearly 29 Feb: 28 Feb in other years
         return date(year, int(m), int(d))
     if "date" in rule:  # a single concrete date, e.g. fetched from the internet; see events_for
         return date.fromisoformat(rule["date"])

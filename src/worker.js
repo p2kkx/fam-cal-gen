@@ -1,9 +1,12 @@
 // Runs Pyodide + render_core.py off the main thread.
 // Messages in:  {id, project, pages, files?, clearImg?}  files: [{path, bytes}] written below /img before rendering
 // Messages out: {type: "status", text} while loading, {type: "ready"}, {id, pdf: Uint8Array} or {id, error}
-importScripts("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js");
 const root = new URL("../", self.location).href;
 const post = (m, t) => postMessage(m, t || []);
+try { importScripts("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js"); } catch (e) {
+  post({ type: "status", text: "Python konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden." });
+  throw e;
+}
 let py;
 
 const ready = (async () => {
@@ -17,7 +20,8 @@ const ready = (async () => {
   for (const p of ["render_core.py", "default_scenes.json", "fonts/DejaVuSans.ttf", "fonts/DejaVuSans-Bold.ttf"]) py.FS.writeFile("/app/" + p, await fetchBytes(p));
   py.runPython("import sys; sys.path.insert(0, '/app')\nimport render_core, json");
   post({ type: "ready" });
-})().catch(e => post({ type: "status", text: "Start fehlgeschlagen: " + e }));
+})().catch(e => { post({ type: "status", text: "Start fehlgeschlagen: " + e }); throw e; });
+ready.catch(() => {});  // reported through the status line; every request below fails with the same error
 
 function writeFiles(files, clear) {
   if (clear) { try { py.runPython("import shutil; shutil.rmtree('/img', ignore_errors=True)"); } catch {} }

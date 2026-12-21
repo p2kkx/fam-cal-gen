@@ -57,6 +57,11 @@ class PrintSettings(unittest.TestCase):
 
 
 class DateRule(unittest.TestCase):
+    def test_feb_29_rule_falls_back_to_feb_28_in_non_leap_years(self):
+        rule = [{"name": "Geburtstag", "holiday": False, "fixed": "02-29"}]
+        self.assertIn(("Geburtstag", "other"), render_core.events_for(2027, rule, [])[date(2027, 2, 28)])
+        self.assertIn(("Geburtstag", "other"), render_core.events_for(2028, rule, [])[date(2028, 2, 29)])
+
     def test_switched_off_entry_is_ignored(self):
         rule = [{"name": "Neujahr", "holiday": True, "fixed": "01-01", "off": True}]
         self.assertEqual(render_core.events_for(2027, rule, []), {})

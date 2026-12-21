@@ -25,7 +25,11 @@ export const ruleText = rule => { const v = rule[ruleKind(rule)]; return Array.i
 
 export function ruleDate(year, rule) {
   if ("date" in rule) { const [y, m, d] = rule.date.split("-").map(Number); return utc(y, m, d); }
-  if ("fixed" in rule) { const [m, d] = rule.fixed.split("-").map(Number); return utc(year, m, d); }
+  if ("fixed" in rule) {
+    const [m, d] = rule.fixed.split("-").map(Number);
+    const leap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;
+    return utc(year, m, m === 2 && d === 29 && !leap ? 28 : d);  // yearly 29 Feb: 28 Feb in other years
+  }
   if ("easter" in rule) return addDays(easter(year), rule.easter);
   if ("nth_weekday" in rule) {
     const [month, wd, n] = rule.nth_weekday;
