@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>backgrounds</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles: true }));
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const sc = () => win().calGen.state.project.scenes;
+  [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Hintergründe").click();
+  await until(() => doc().getElementById("season"), "backgrounds section");
+  const season = doc().getElementById("season");
+  season.value = "summer"; fire(season, "change");
+  await until(() => doc().getElementById("page").value === "07", "preview jumps to a summer month");
+  const first = await until(() => doc().getElementById("preview").src, "preview");
+  const sky = await until(() => doc().querySelector('input[data-k="sky"]'), "sky input");
+  sky.value = "#ff0000"; fire(sky);
+  await until(() => sc().seasons.summer.sky === "#ff0000", "sky saved");
+  await until(() => doc().getElementById("preview").src !== first, "preview changed");
+  doc().getElementById("reroll").click();
+  await until(() => Number.isInteger(sc().seasons.summer.seed), "seed rerolled");
+  const clouds = doc().querySelector('input[data-k="clouds"]');
+  clouds.value = "7"; fire(clouds);
+  await until(() => sc().seasons.summer.clouds === 7, "clouds saved");
+  const cover = doc().getElementById("cover-bg");
+  cover.value = "#00ff00"; fire(cover);
+  await until(() => sc().cover_bg === "#00ff00", "cover colour saved");
+  const scenes = doc().getElementById("cover-scenes");
+  scenes.checked = false; fire(scenes, "change");
+  await until(() => sc().cover_uses_scenes === false, "cover scenes switch");
+  win().confirm = () => true;
+  doc().getElementById("reset-scenes").click();
+  await until(() => sc().seasons.summer.sky === "#9FD8F7" && sc().cover_uses_scenes === true, "reset to defaults");
+  document.getElementById("out").textContent = "PASS backgrounds";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

@@ -4,6 +4,7 @@ import { projectSection } from "./editors/project.js";
 import { holidaySection } from "./editors/holidays.js";
 import { closingSection } from "./editors/closing.js";
 import { photosSection, addPhotos } from "./photos/tray.js";
+import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
@@ -71,6 +72,7 @@ async function main() {
   registerSection(holidaySection);
   registerSection(closingSection);
   registerSection(photosSection);
+  registerSection(backgroundSection);
   registerSection(printSection);
   window.calGen = { state, photos: { addPhotos } };  // handle for the browser tests
 
