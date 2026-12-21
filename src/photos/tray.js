@@ -108,7 +108,7 @@ export const photosSection = {
     for (const [id, ph] of mine) {
       const el = document.createElement("div");
       el.className = "photo" + (selected === id ? " selected" : "");
-      el.dataset.id = id; el.draggable = true; el.title = ph.name;
+      el.dataset.id = id; el.draggable = true;  // no title attribute: the zoom tooltip is the only one
       el.innerHTML = `<button title="Foto löschen">✕</button>`;
       thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; });
       el.ondragstart = e => { hideZoom(); e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" })); };
