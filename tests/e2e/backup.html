@@ -17,6 +17,8 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   await sleep(800);
   const withPhotos = await win().calGen.backup.exportZip(true);
   const without = await win().calGen.backup.exportZip(false);
+  const readme = new TextDecoder().decode((await win().calGen.backup.readZip(withPhotos)).find(f => f.path === "README.txt")?.bytes || new Uint8Array());
+  if (!/Kita Kalender Generator/.test(readme) || !/Sicherungsdatei öffnen/.test(readme) || !/folgt/.test(readme)) throw new Error("README.txt missing or incomplete: " + readme.slice(0, 80));
   if (!(withPhotos.size > without.size && without.size > 0)) throw new Error("zip sizes: " + withPhotos.size + " / " + without.size);
 
   // full PDF has 13 pages

@@ -7,6 +7,7 @@ import { photosSection, addPhotos, redraws } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { backupSection, exportZip, importZip, wipe } from "./backup.js";
+import { unzipBlob } from "./render.js";
 import { ensureHolidays } from "./holidays_sync.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
@@ -61,11 +62,11 @@ export async function renderAll() {
 
 export function registerSection(section) { state.sections.push(section); }
 
-/** ⚠ marks months with 1-3 photos (none = the drawn scene, on purpose). */
+/** Month labels show how many photos a month has (none = the drawn scene). */
 function refreshLabels() {
   document.querySelectorAll("#page option").forEach((o, i) => {
-    const n = o.value === "cover" ? 4 : enabledCount(state.project, o.value);
-    o.textContent = PAGE_LABEL[i] + (n > 0 && n < 4 ? " ⚠" : "");
+    const n = o.value === "cover" ? 0 : enabledCount(state.project, o.value);
+    o.textContent = PAGE_LABEL[i] + (n > 0 ? ` (${n})` : "");
   });
 }
 
@@ -96,7 +97,7 @@ async function main() {
   registerSection(backgroundSection);
   registerSection(printSection);
   registerSection(backupSection);
-  window.calGen = { state, update, renderAll, ensureHolidays: () => ensureHolidays(state.project, update), photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe } };  // handle for the browser tests
+  window.calGen = { state, update, renderAll, ensureHolidays: () => ensureHolidays(state.project, update), photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe, readZip: unzipBlob } };  // handle for the browser tests
   window.calGen.persistRequested = true;
   if (!location.search.includes("nofetch")) window.calGen.ensureHolidays().catch(() => {});  // opening or creating a project: load the chosen state's holidays (the Feiertage tab shows the status)
   navigator.storage?.persist?.().then(ok => { window.calGen.persisted = ok; }, () => {});  // ask the browser not to evict our data

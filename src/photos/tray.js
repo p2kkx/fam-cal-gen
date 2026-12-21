@@ -3,6 +3,7 @@ import { putPhoto, getPhoto, deletePhoto } from "../store.js";
 import { mountCrop } from "./crop.js";
 import { workingCopy } from "./work.js";
 import { state, update, PAGES } from "../app.js";
+import { MAX_PHOTOS } from "./sync.js";
 
 const MAX_PX = 3500;  // long edge of the stored working copy
 const urls = new Map();
@@ -12,8 +13,12 @@ let active = null;    // the drawn photos panel: {box, page, redraw}
 let redrawCount = 0;
 export const redraws = () => redrawCount;
 
-const slotCount = page => (page === "cover" ? 1 : 4);
-const slotsOf = (project, page) => (project.slots[page] ||= Array(slotCount(page)).fill(null));
+const slotCount = page => (page === "cover" ? 1 : MAX_PHOTOS);
+const slotsOf = (project, page) => {
+  const s = (project.slots[page] ||= []);
+  while (s.length < slotCount(page)) s.push(null);  // projects saved with 4 slots get the extra ones
+  return s;
+};
 const thumb = async id => urls.get(id) || (urls.set(id, URL.createObjectURL(await getPhoto(id))), urls.get(id));
 
 // large preview of a tray photo while hovering it
@@ -60,12 +65,13 @@ export const photosSection = {
   render(box, { project }) {
     const page = state.page;
     const slots = slotsOf(project, page);
-    box.innerHTML = `<h2>${page === "cover" ? "Titelbild" : "Fotos für " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
+    box.innerHTML = `<h2>${page === "cover" ? "Titelbild" : "Fotos für " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(/ \(\d+\)$/, "")}</h2>
       <h3>Ablage</h3>
       <div id="tray"><p class="hint empty">Fotos hierher ziehen oder <label class="link">Dateien wählen<input type="file" accept="image/*" multiple hidden></label></p></div>
       <h3>Plätze</h3>
-      <div id="slots"></div>
-      <p class="hint">Foto aus der Ablage in einen Platz ziehen (oder Foto anklicken, dann den Platz). Platz anklicken zum Bearbeiten: ziehen = verschieben, Mausrad = zoomen, ⟲ ⟳ = drehen.</p>
+      ${page === "cover" ? "" : `<label class="row check"><span>Fotos mit weißem Rahmen</span><input id="photo-frame" type="checkbox" ${project.photo_frame === false ? "" : "checked"}></label>`}
+      <div id="slots" class="${page === "cover" ? "cover" : "month"}"></div>
+      <p class="hint">Foto aus der Ablage in einen Platz ziehen (oder Foto anklicken, dann den Platz). Bis zu 8 Fotos pro Monat; die Anordnung passt sich der Anzahl an. Platz anklicken zum Bearbeiten: ziehen = verschieben, Mausrad = zoomen, ⟲ ⟳ = drehen.</p>
       <div id="crop"></div>
       <p><button id="photos-next" class="primary">Fertig – nächste Seite ▶</button></p>`;
     redrawCount++;
@@ -73,6 +79,7 @@ export const photosSection = {
     active = { box, page, redraw };
     const place = (id, i) => update(p => { const s = slotsOf(p, page); s[i] = id; });
 
+    box.querySelector("#photo-frame")?.addEventListener("change", e => update(p => { p.photo_frame = e.target.checked; }));
     const slotsEl = box.querySelector("#slots");
     slots.forEach((id, i) => {
       const el = document.createElement("div");

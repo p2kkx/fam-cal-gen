@@ -1,8 +1,11 @@
 // Project backup: export / import as a ZIP. project.json restores everything. The other JSON files are
 // human-readable copies (calendar.json, scenes.json …); the CLI cannot read the dated holidays or the photo paths.
+// README.txt explains how to restore and names the app address.
 import { zipFiles, unzipBlob } from "./render.js";
 import { getPhoto, replaceAll, clearAll, allPhotoIds } from "./store.js";
 import { validateProject } from "./validate.js";
+import { buildReadme, appUrl, APP_URL } from "./readme.js";
+import { REPO_URL } from "./info.js";
 import { buildImg } from "./photos/sync.js";
 
 const text = obj => new TextEncoder().encode(JSON.stringify(obj, null, 1) + "\n");
@@ -10,6 +13,7 @@ const bytesOf = async id => new Uint8Array(await (await getPhoto(id)).arrayBuffe
 
 export async function exportZip(project, includePhotos) {
   const files = [
+    { path: "README.txt", bytes: new TextEncoder().encode(buildReadme({ url: appUrl(APP_URL, location), repo: REPO_URL, withPhotos: includePhotos, year: project.year, name: project.name })) },
     { path: "project.json", bytes: text(project) },
     { path: "calendar.json", bytes: text({ name: project.name, year: project.year }) },
     { path: "common_holiday.json", bytes: text({ holidays: project.holidays }) },

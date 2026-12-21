@@ -2,7 +2,20 @@
 import { getPhoto } from "../store.js";
 
 export const MONTH_DIRS = ["01_januar", "02_februar", "03_maerz", "04_april", "05_mai", "06_juni", "07_juli", "08_august", "09_september", "10_oktober", "11_november", "12_dezember"];
-export const FRAMES = { month: { aspect: 105 / 70, widthMm: 105 }, cover: { aspect: 303 / 213, widthMm: 303 } };  // PHOTO_W/H, COVER_W/H of render_core.py
+export const FRAMES = { month: { aspect: 3 / 2 }, cover: { aspect: 303 / 213, widthMm: 303 } };  // photo aspect, COVER_W/H of render_core.py
+export const MAX_PHOTOS = 8;
+// Printed photo width in mm by number of photos on the page; kept equal to render_core.photo_layout by tests/test_photo_layouts.py
+export const PHOTO_WIDTH_MM = {"framed": {"1": 190, "2": 125.5, "3": 109.5, "4": 105, "5": 79, "6": 79, "7": 58.1, "8": 58.1}, "plain": {"1": 190, "2": 133.5, "3": 132.8, "4": 132.8, "5": 87, "6": 87, "7": 63.8, "8": 63.8}};
+
+/** Number of photos shown on a month page: the layout adapts to it (1..8). */
+export const shownCount = (project, page) => Math.min(MAX_PHOTOS, enabledCount(project, page));
+
+/** Printed width (mm) of the photos of a page, for the resolution warning. */
+export function photoWidthMm(project, page) {
+  if (page === "cover") return FRAMES.cover.widthMm;
+  const n = Math.max(1, shownCount(project, page));
+  return PHOTO_WIDTH_MM[project.photo_frame === false ? "plain" : "framed"][n];
+}
 
 const cropOf = photo => {
   const c = photo.crop || {};

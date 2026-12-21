@@ -83,3 +83,6 @@ main { position: relative; }
 #loading.error .spinner { display: none; }
 #loading.error { color: #d1353a; }
 @keyframes spin { to { transform: rotate(360deg); } }
+#slots.month { grid-template-columns: repeat(4, 1fr); }
+#slots.cover { grid-template-columns: 1fr; }
+#slots.month .slot { font-size: 16px; }

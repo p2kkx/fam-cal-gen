@@ -71,3 +71,25 @@ test("validateProject accepts colours and rejects bad ones", () => {
   const p = base(); p.colors = ok; assert.doesNotThrow(() => validateProject(p));
   for (const bad of [{ ...ok, weekdays: ok.weekdays.slice(1) }, { ...ok, bubbles: { ...ok.bubbles, kita: "red" } }, { ...ok, bubbles: { ...ok.bubbles, evil: "#000000" } }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
+
+test("up to 8 slots per month are mapped to files 1_..8_", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const p = { slots: { "03": ids }, photos: Object.fromEntries(ids.map(i => [i, {}])) };
+  assert.deepEqual(placements(p, ["03"]).map(x => x.path), ids.map((id, i) => `03_maerz/${i + 1}_${id}.jpg`));
+});
+
+test("validateProject: 8 slots and photo_frame are fine, 9 slots or a non-boolean frame are not", () => {
+  const ok = base(); ok.slots = { "03": Array(8).fill(null) }; ok.photo_frame = false;
+  assert.doesNotThrow(() => validateProject(ok));
+  const nine = base(); nine.slots = { "03": Array(9).fill(null) }; assert.throws(() => validateProject(nine), /Sicherungsdatei/);
+  const bad = base(); bad.photo_frame = "yes"; assert.throws(() => validateProject(bad), /Sicherungsdatei/);
+});
+
+test("photoWidthMm follows the number of photos and the frame switch", async () => {
+  const { photoWidthMm } = await import("../src/photos/sync.js");
+  const mk = (n, frame) => ({ photo_frame: frame, slots: { "03": Array.from({ length: n }, (_, i) => `p${i}`) }, photos: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, {}])) });
+  assert.equal(photoWidthMm(mk(4, true), "03"), 105);
+  assert.equal(photoWidthMm(mk(8, true), "03"), 58.1);
+  assert.equal(photoWidthMm(mk(8, false), "03"), 63.8);
+  assert.equal(photoWidthMm(mk(1, true), "cover"), 303);
+});

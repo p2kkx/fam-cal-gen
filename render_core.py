@@ -30,6 +30,7 @@ PHOTO_ASPECT = PHOTO_W / PHOTO_H
 COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED  # cover image incl. bleed
 COVER_ASPECT = COVER_W / COVER_H
 JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
+PHOTO_FRAME = True  # white frame around the month photos (set by render_pdf)
 PREVIEW = False  # fast, low resolution rendering for the editor preview (set by render_pdf)
 DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
 
@@ -364,21 +365,69 @@ def images_in(art_dir, folder, limit):
     return [os.path.join(d, f) for f in files[:limit]]
 
 
-def draw_photos(c, paths, x, y, w, h):
-    """Four photos as slightly tilted prints with a white border, 2x2 in the rectangle.
+GAP = 6  # mm between photos
+ROWS = {1: [1], 2: [2], 3: [2, 1], 4: [2, 2], 5: [3, 2], 6: [3, 3], 7: [4, 3], 8: [4, 4]}  # photos per row, top row first
+TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5]  # degrees, counter-clockwise (framed photos only)
+CLASSIC = [(0.27, 0.68, 2.0), (0.73, 0.69, -2.5), (0.27, 0.255, -1.5), (0.73, 0.245, 2.5)]  # 4 framed photos: centre fractions + tilt
 
-    The tilt of the photo itself is applied with a high quality resampling (not by rotating the
-    page), because PDF viewers draw rotated bitmaps with jagged lines. The rotated photo is
-    embedded upright with white corners; the frame is big enough to hide them."""
-    pw, ph = PHOTO_W, PHOTO_H
-    side, top, bot = 4 * MM, 5.5 * MM, 10 * MM   # top margin must cover the white corners of the tilted image
+
+def photo_layout(n, framed, area_w, area_h):
+    """Where n (1..8) photos of 3:2 go in an area_w x area_h mm artwork zone (origin bottom left).
+
+    Returns one dict per photo: x, y, w, h = the frame (the photo itself when unframed) in mm, pw, ph = the photo,
+    side, top, bot = frame borders, rot = tilt. Photos keep 7 mm from the bottom (season stripe) and 20 mm from the top
+    (Wire-O binding); the arrangement is centred in that band. Four framed photos keep the classic 105 mm layout."""
+    if framed and n == 4:
+        pw = PHOTO_W / MM
+        ph, side, top, bot = pw / 1.5, 4, 5.5, 10
+        return [{"x": area_w * fx - (pw + 2 * side) / 2, "y": area_h * fy - (ph + top + bot) / 2, "w": pw + 2 * side, "h": ph + top + bot,
+                 "pw": pw, "ph": ph, "side": side, "top": top, "bot": bot, "rot": rot} for fx, fy, rot in CLASSIC]
+    rows = ROWS[n]
+    cols, nrows = max(rows), len(rows)
+    k = 1 if cols <= 3 else 0.7  # thinner frame borders for many small photos
+    side, top, bot = (4 * k, 5.5 * k, 10 * k) if framed else (0, 0, 0)
+    band_x, band_w = 12, area_w - 24
+    band_y, band_h = 7, area_h - 27
+    pw_w = (band_w - (cols - 1) * GAP) / cols - 2 * side
+    pw_h = ((band_h - (nrows - 1) * GAP) / nrows - top - bot) * 1.5
+    pw = min(pw_w, pw_h, 190)
+    ph = pw / 1.5
     fw, fh = pw + 2 * side, ph + top + bot
-    dy = -fh / 2 + bot + ph / 2                  # photo centre relative to the frame centre
-    # (centre x fraction, centre y fraction, rotation in degrees, counter-clockwise)
-    slots = [(0.27, 0.68, 2.0), (0.73, 0.69, -2.5), (0.27, 0.255, -1.5), (0.73, 0.245, 2.5)]
-    for path, (fx, fy, rot) in zip(paths, slots):
+    y_top = band_y + band_h - (band_h - (nrows * fh + (nrows - 1) * GAP)) / 2
+    out = []
+    for r, count in enumerate(rows):
+        x0 = band_x + (band_w - (count * fw + (count - 1) * GAP)) / 2
+        for j in range(count):
+            out.append({"x": x0 + j * (fw + GAP), "y": y_top - fh - r * (fh + GAP), "w": fw, "h": fh, "pw": pw, "ph": ph,
+                        "side": side, "top": top, "bot": bot, "rot": TILT[len(out)] if framed else 0})
+    return out
+
+
+def draw_photos(c, paths, x, y, w, h, framed=True):
+    """The photos of a month in the rectangle (x, y, w, h), arranged by photo_layout.
+
+    Framed: slightly tilted prints with a white border and a soft shadow. The tilt of the photo itself is applied with a
+    high quality resampling (not by rotating the page), because PDF viewers draw rotated bitmaps with jagged lines. The
+    rotated photo is embedded upright with white corners; the frame is big enough to hide them.
+    Unframed: straight photos with rounded corners and a soft shadow."""
+    for path, b in zip(paths, photo_layout(len(paths), framed, w / MM, h / MM)):
+        pw, ph, side, top, bot = b["pw"] * MM, b["ph"] * MM, b["side"] * MM, b["top"] * MM, b["bot"] * MM
+        fw, fh, rot = b["w"] * MM, b["h"] * MM, b["rot"]
+        dy = -fh / 2 + bot + ph / 2                  # photo centre relative to the frame centre
         c.saveState()
-        c.translate(x + w * fx, y + h * fy)
+        c.translate(x + (b["x"] + b["w"] / 2) * MM, y + (b["y"] + b["h"] / 2) * MM)
+        if not framed:
+            c.saveState()                                          # soft shadow
+            c.setFillColor(HexColor("#000000"))
+            c.setFillAlpha(0.18)
+            c.roundRect(-fw / 2 + 1.5 * MM, -fh / 2 - 1.5 * MM, fw, fh, 1 * MM, stroke=0, fill=1)
+            c.restoreState()
+            clip = c.beginPath()
+            clip.roundRect(-fw / 2, -fh / 2, fw, fh, 1 * MM)
+            c.clipPath(clip, stroke=0, fill=0)
+            draw_pil(c, load_crop(path, pw / ph), -fw / 2, -fh / 2, fw, fh)
+            c.restoreState()
+            continue
         c.saveState()
         c.rotate(rot)
         c.saveState()                                          # soft shadow
@@ -502,10 +551,10 @@ def draw_page(c, year, month, ev, art_dir, f_reg, f_bold):
 
     # top half: artwork
     art_h = PAGE_H / 2
-    photos = images_in(art_dir, month_dir(month), 4)
+    photos = images_in(art_dir, month_dir(month), 8)
     if photos:  # generated scene as backdrop, low ground so the trees stay rooted next to the photos
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season, gh=0.14)
-        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM))  # 20 mm = the layout's own clearance
+        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM), PHOTO_FRAME)  # 20 mm = the layout's own clearance
     else:  # no photos yet: generated illustration
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season)
     c.setFillColor(hexc(s_col))
@@ -644,13 +693,14 @@ def render_pdf(project, pages, img_root, preview=False):
     """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README).
 
     preview=True renders with small images and lower JPEG quality (several times faster, for the editor)."""
-    global IMG, BG_ROOT, PREVIEW
+    global IMG, BG_ROOT, PREVIEW, PHOTO_FRAME
     IMG = project.get("img") or {"images": {}}
     BG_ROOT = os.path.join(img_root, "_bg")
     set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
     set_print(project.get("print"))
     PREVIEW = preview
+    PHOTO_FRAME = project.get("photo_frame", True)
     if preview:
         global JPEG_QUALITY
         JPEG_QUALITY = 70

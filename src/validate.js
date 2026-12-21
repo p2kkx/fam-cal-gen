@@ -54,7 +54,7 @@ export function validateProject(p) {
   Object.values(p.scenes.seasons).forEach(season);
   if (p.scenes.cover_bg !== undefined) check(colour(p.scenes.cover_bg));
   if (p.scenes.cover_uses_scenes !== undefined) check(typeof p.scenes.cover_uses_scenes === "boolean");
-  check(isObj(p.slots) && Object.values(p.slots).every(a => Array.isArray(a) && a.length <= 4 && a.every(x => x === null || str(x, 40))));
+  check(isObj(p.slots) && Object.values(p.slots).every(a => Array.isArray(a) && a.length <= 8 && a.every(x => x === null || str(x, 40))));
   check(isObj(p.photos));
   for (const ph of Object.values(p.photos)) {
     check(isObj(ph) && str(ph.name) && str(ph.month, 8) && (ph.width === undefined || int(ph.width, 1, 100000)) && (ph.height === undefined || int(ph.height, 1, 100000)));
@@ -73,6 +73,7 @@ export function validateProject(p) {
     check(isObj(p.colors.bubbles) && Object.keys(p.colors.bubbles).sort().join() === "holiday,kita,other" && Object.values(p.colors.bubbles).every(colour));
   }
   if (p.print !== undefined) { check(isObj(p.print)); for (const [k, v] of Object.entries(p.print)) check(["bleed_mm", "binding_mm", "jpeg_quality", "min_dpi"].includes(k) && num(v, 0, 1000)); }
+  if (p.photo_frame !== undefined) check(typeof p.photo_frame === "boolean");
   if (p.state !== undefined) check(typeof p.state === "string" && /^DE-[A-Z]{2}$/.test(p.state));
   if (p.holiday_source !== undefined) check(isObj(p.holiday_source) && int(p.holiday_source.year, 1900, 2200) && /^DE-[A-Z]{2}$/.test(p.holiday_source.state));
 }

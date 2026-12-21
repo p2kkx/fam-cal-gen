@@ -1,6 +1,6 @@
 // Crop panel for one placed photo: pan (drag / arrows), zoom (wheel / + -), rotate, reset, disable, note.
 import { cropBox, cropDpi } from "./crop_math.js";
-import { FRAMES } from "./sync.js";
+import { FRAMES, photoWidthMm } from "./sync.js";
 import { getPhoto } from "../store.js";
 
 const W = 340;
@@ -38,7 +38,7 @@ export async function mountCrop(box, { project, id, page, update, target, simple
     ctx.rotate((rotate * Math.PI) / 180);
     ctx.drawImage(bitmap, (-bitmap.width / 2) * s, (-bitmap.height / 2) * s, bitmap.width * s, bitmap.height * s);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const low = cropDpi(b, frame.widthMm) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
+    const low = cropDpi(b, photoWidthMm(project, page)) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
     box.querySelector("#crop-low").hidden = !low;
     canvas.style.outline = low ? "3px solid #d1353a" : "3px solid #e6c200";
     if (!simple) box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";
