@@ -11,7 +11,7 @@
   <h1>Kita Kalender Generator <button id="info" title="Über dieses Programm">ⓘ Info</button></h1>
   <nav id="nav"></nav>
   <section id="panel"></section>
-  <footer><span id="status">Wird gestartet …</span> <span id="busy" hidden>⏳</span></footer>
+  <footer><span id="status">Wird gestartet …</span></footer>
 </aside>
 <div id="resizer" title="Ziehen, um die Breite zu ändern"></div>
 <main>
@@ -23,6 +23,7 @@
     <button id="download" class="primary">PDF herunterladen</button>
   </div>
   <iframe id="preview" title="Seitenvorschau"></iframe>
+  <div id="loading" role="status"><div class="spinner"></div><p id="loading-text">Wird gestartet …</p></div>
 </main>
 <script type="module" src="src/app.js"></script>
 </body>

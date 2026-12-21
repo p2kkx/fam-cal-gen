@@ -19,6 +19,14 @@ const $ = id => document.getElementById(id);
 export const state = { project: null, page: "cover", sections: [] };
 let previewTimer, previewUrl;
 
+/** Spinner over the preview while something loads (Python start, rendering). */
+export function setLoading(on, text = "", error = false) {
+  const el = $("loading");
+  el.hidden = !on;
+  el.classList.toggle("error", error);
+  if (text) $("loading-text").textContent = text;
+}
+
 export const resolveYear = y => (Number.isInteger(Number(y)) && Number(y) > 0 ? Number(y) : new Date().getFullYear() + 1);
 export const renderProject = () => ({ ...state.project, year: resolveYear(state.project.year), img: buildImg(state.project) });
 
@@ -33,7 +41,7 @@ export function update(fn) {
 export function requestPreview() {
   clearTimeout(previewTimer);
   previewTimer = setTimeout(async () => {
-    $("busy").hidden = false;
+    setLoading(true, "Seite wird erstellt …");
     try {
       const blob = await render(renderProject(), [state.page], { files: await photoFiles(state.project, [state.page]), clearImg: true, preview: true });
       if (!blob) return;
@@ -41,8 +49,8 @@ export function requestPreview() {
       previewUrl = URL.createObjectURL(blob);
       $("preview").src = previewUrl + "#toolbar=0&navpanes=0&view=Fit";
       $("status").textContent = "Bereit";
-    } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
-    finally { $("busy").hidden = true; }
+    } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; setLoading(true, "Fehler beim Erzeugen der Seite: " + e.message, true); }
+    finally { if (!$("loading").classList.contains("error")) setLoading(false); }
   }, 400);
 }
 
@@ -75,7 +83,11 @@ async function main() {
   flushOnLeave();
   onSaveError.handler = e => { $("status").textContent = "⚠ Automatisches Speichern fehlgeschlagen: " + e.message; };
   $("info").onclick = () => showInfo(state.project, () => showSection("print"));
-  onStatus.handler = ({ text }) => { $("status").textContent = text; };
+  onStatus.handler = ({ text }) => {
+    if (!text) return;  // the worker's plain "ready" message
+    $("status").textContent = text;
+    setLoading(true, text, /fehlgeschlagen|konnte nicht/i.test(text));  // a failed start keeps the message and stops the spinner
+  };
   state.project = await loadProject();
   registerSection(projectSection);
   registerSection(holidaySection);
