@@ -19,11 +19,12 @@ const thumb = async id => urls.get(id) || (urls.set(id, URL.createObjectURL(awai
 // large preview of a tray photo while hovering it
 function zoomBox() {
   let z = document.getElementById("photo-zoom");
-  if (!z) { z = Object.assign(document.createElement("div"), { id: "photo-zoom" }); z.append(document.createElement("img")); z.style.display = "none"; document.body.append(z); }
+  if (!z) { z = Object.assign(document.createElement("div"), { id: "photo-zoom" }); z.append(document.createElement("img"), Object.assign(document.createElement("div"), { className: "caption" })); z.style.display = "none"; document.body.append(z); }
   return z;
 }
-async function showZoom(id, e) {
+async function showZoom(id, name, e) {
   const z = zoomBox();
+  z.querySelector(".caption").textContent = name;  // file name below the picture
   z.querySelector("img").src = await thumb(id);
   z.style.display = "block";
   moveZoom(e);
@@ -111,7 +112,7 @@ export const photosSection = {
       el.innerHTML = `<button title="Foto löschen">✕</button>`;
       thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; });
       el.ondragstart = e => { hideZoom(); e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" })); };
-      el.onmouseenter = e => showZoom(id, e);
+      el.onmouseenter = e => showZoom(id, ph.name, e);
       el.onmousemove = moveZoom;
       el.onmouseleave = hideZoom;
       el.onclick = () => { selected = selected === id ? null : id; redraw(); };
