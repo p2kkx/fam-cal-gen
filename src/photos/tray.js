@@ -47,11 +47,12 @@ export const photosSection = {
     const page = state.page;
     const slots = slotsOf(project, page);
     box.innerHTML = `<h2>${page === "cover" ? "Titelbild" : "Fotos für " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
+      <h3>Ablage</h3>
+      <div id="tray"><p class="hint empty">Fotos hierher ziehen oder <label class="link">Dateien wählen<input type="file" accept="image/*" multiple hidden></label></p></div>
+      <h3>Plätze</h3>
       <div id="slots"></div>
       <p class="hint">Foto aus der Ablage in einen Platz ziehen (oder Foto anklicken, dann den Platz). Platz anklicken zum Bearbeiten: ziehen = verschieben, Mausrad = zoomen, ⟲ ⟳ = drehen.</p>
       <div id="crop"></div>
-      <h3>Ablage</h3>
-      <div id="tray"><p class="hint empty">Fotos hierher ziehen oder <label class="link">Dateien wählen<input type="file" accept="image/*" multiple hidden></label></p></div>
       <p><button id="photos-next" class="primary">Fertig – nächste Seite ▶</button></p>`;
     redrawCount++;
     const redraw = () => { this.render(box, { project }); };
@@ -71,6 +72,7 @@ export const photosSection = {
         const d = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
         if (!d) return;
         update(p => { const s = slotsOf(p, page); if (d.from === "tray") s[i] = d.id; else [s[d.from], s[i]] = [s[i], s[d.from]]; });
+        cropId = d.id;  // show the editor right away
         redraw();
       };
       el.onclick = () => {
