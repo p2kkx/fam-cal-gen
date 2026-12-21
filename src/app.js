@@ -3,6 +3,9 @@ import { render, onStatus } from "./render.js";
 import { projectSection } from "./editors/project.js";
 import { holidaySection } from "./editors/holidays.js";
 import { closingSection } from "./editors/closing.js";
+import { photosSection, addPhotos } from "./photos/tray.js";
+import { initResizer } from "./resizer.js";
+import { buildImg, photoFiles, enabledCount } from "./photos/sync.js";
 
 export const PAGES = ["cover", ...Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"))];
 const PAGE_LABEL = ["Cover", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -12,12 +15,13 @@ export const state = { project: null, page: "cover", sections: [] };
 let previewTimer, previewUrl;
 
 export const resolveYear = y => (y === "next" || y == null ? new Date().getFullYear() + 1 : Number(y));
-export const renderProject = () => ({ ...state.project, year: resolveYear(state.project.year) });
+export const renderProject = () => ({ ...state.project, year: resolveYear(state.project.year), img: buildImg(state.project) });
 
 /** Change the project, autosave it and refresh the preview. */
 export function update(fn) {
   fn(state.project);
   saveProject(state.project);
+  refreshLabels();
   requestPreview();
 }
 
@@ -26,7 +30,7 @@ export function requestPreview() {
   previewTimer = setTimeout(async () => {
     $("busy").hidden = false;
     try {
-      const blob = await render(renderProject(), [state.page]);
+      const blob = await render(renderProject(), [state.page], { files: await photoFiles(state.project, [state.page]), clearImg: true });
       if (!blob) return;
       URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(blob);
@@ -39,7 +43,16 @@ export function requestPreview() {
 
 export function registerSection(section) { state.sections.push(section); }
 
+/** ⚠ marks months with 1-3 photos (none = the drawn scene, on purpose). */
+function refreshLabels() {
+  document.querySelectorAll("#page option").forEach((o, i) => {
+    const n = o.value === "cover" ? 4 : enabledCount(state.project, o.value);
+    o.textContent = PAGE_LABEL[i] + (n > 0 && n < 4 ? " ⚠" : "");
+  });
+}
+
 function showSection(id) {
+  state.section = id;
   const s = state.sections.find(x => x.id === id);
   document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.id === id));
   const box = $("panel");
@@ -48,22 +61,24 @@ function showSection(id) {
 }
 
 async function main() {
+  initResizer($("resizer"));
   onStatus.handler = ({ text }) => { $("status").textContent = text; };
   state.project = await loadProject();
   registerSection(projectSection);
   registerSection(holidaySection);
   registerSection(closingSection);
-  window.calGen = { state };  // handle for the browser tests
+  registerSection(photosSection);
+  window.calGen = { state, photos: { addPhotos } };  // handle for the browser tests
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));
-  pick.onchange = () => { state.page = pick.value; requestPreview(); };
+  pick.onchange = () => { state.page = pick.value; if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(); };
   $("prev").onclick = () => { pick.selectedIndex = Math.max(0, pick.selectedIndex - 1); pick.onchange(); };
   $("next").onclick = () => { pick.selectedIndex = Math.min(PAGES.length - 1, pick.selectedIndex + 1); pick.onchange(); };
   $("download").onclick = async () => {
     $("download").disabled = true;
     try {
-      const blob = await render(renderProject(), PAGES, { final: true });
+      const blob = await render(renderProject(), PAGES, { final: true, files: await photoFiles(state.project, PAGES), clearImg: true });
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` });
       a.click();
     } catch (e) { $("status").textContent = "Render error: " + e.message; }
@@ -78,6 +93,7 @@ async function main() {
     nav.append(b);
   }
   showSection(state.sections[0].id);
+  refreshLabels();
   requestPreview();
 }
 main();

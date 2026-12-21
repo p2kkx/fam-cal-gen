@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: grid; grid-template-columns: 380px 1fr; font: 14px system-ui, sans-serif; color: #222; }
-aside { display: flex; flex-direction: column; border-right: 1px solid #ddd; background: #fafafa; min-height: 0; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: var(--side, 400px) 6px 1fr; font: 14px system-ui, sans-serif; color: #222; }
+aside { display: flex; flex-direction: column; background: #fafafa; min-height: 0; }
 aside h1 { font-size: 16px; margin: 12px 16px 8px; }
 #nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid #ddd; }
 #nav button { border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 4px 10px; cursor: pointer; }
@@ -26,3 +26,23 @@ td.resolved { white-space: nowrap; color: #555; }
 td button { padding: 1px 6px; }
 .invalid { outline: 2px solid #d1353a; }
 .hint { color: #666; font-size: 12px; margin: 4px 0 8px; }
+h3 { font-size: 13px; margin: 12px 0 4px; }
+#slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.slot { aspect-ratio: 3 / 2; border: 2px dashed #bbb; border-radius: 4px; background: #fff center / cover; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 22px; cursor: pointer; }
+.slot.current { border: 2px solid #3b7fc4; }
+.slot.off { opacity: .35; }
+#tray { display: flex; flex-wrap: wrap; gap: 6px; min-height: 80px; padding: 6px; border: 2px dashed #ccc; border-radius: 4px; background: #fff; }
+#tray .empty { margin: auto; text-align: center; }
+.photo { position: relative; width: 74px; height: 56px; background: #ddd center / cover; border-radius: 3px; cursor: grab; }
+.photo.selected { outline: 3px solid #3b7fc4; }
+.photo button { position: absolute; top: 1px; right: 1px; padding: 0 4px; font-size: 10px; opacity: 0; }
+.photo:hover button { opacity: 1; }
+.link { color: #3b7fc4; text-decoration: underline; cursor: pointer; font-weight: 400; display: inline; }
+#crop { margin: 10px 0; }
+#crop canvas { display: block; width: 100%; touch-action: none; cursor: move; border-radius: 3px; }
+.crop-bar { display: flex; gap: 4px; margin: 6px 0; }
+.warn { background: #d1353a; color: #fff; padding: 4px 8px; font-weight: 600; font-size: 12px; border-radius: 3px; }
+#resizer { cursor: col-resize; background: #ddd; touch-action: none; }
+#resizer:hover, body.resizing #resizer { background: #3b7fc4; }
+body.resizing { user-select: none; }
+body.resizing #preview { pointer-events: none; }

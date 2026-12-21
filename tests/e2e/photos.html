@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>photos</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.textContent === name).click();
+const png = (w, h, color) => new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); c.toBlob(b => r(new File([b], color.slice(1) + ".png", { type: "image/png" }))); });
+const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t, el) => el.dispatchEvent(new (win().DragEvent)(t, { bubbles: true, cancelable: true, dataTransfer: dt })); ev("dragstart", from); ev("dragenter", to); ev("dragover", to); ev("drop", to); ev("dragend", from); };
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Ready", "ready", 120000);
+  const project = () => win().calGen.state.project;
+  doc().getElementById("page").value = "03"; doc().getElementById("page").dispatchEvent(new Event("change"));
+  open("Photos");
+  await win().calGen.photos.addPhotos(await Promise.all([png(1200, 800, "#cc3333"), png(800, 1200, "#33cc33"), png(1600, 800, "#3333cc"), png(400, 300, "#cccc33"), png(1200, 800, "#33cccc")]), "03");
+  const thumbs = () => [...doc().querySelectorAll("#tray .photo")];
+  await until(() => thumbs().length === 5, "5 photos in the tray");
+  const first = thumbs()[0], id = first.dataset.id;
+  const slot = i => doc().querySelectorAll("#slots .slot")[i];
+  const before = doc().getElementById("preview").src;
+  dnd(first, slot(1));
+  await until(() => project().slots["03"][1] === id, "placed in slot 2");
+  await until(() => thumbs().length === 4, "tray shrank");
+  await until(() => doc().getElementById("preview").src !== before, "preview changed", 60000);
+  // swap two slots
+  const second = thumbs()[0].dataset.id;
+  dnd(thumbs()[0], slot(0));
+  await until(() => project().slots["03"][0] === second, "second placed");
+  dnd(slot(0), slot(1));
+  await until(() => project().slots["03"][0] === id && project().slots["03"][1] === second, "swapped");
+  // crop: rotate button + zoom changes the stored settings
+  slot(0).click();
+  await until(() => doc().getElementById("crop-rotate-cw"), "crop panel");
+  doc().getElementById("crop-rotate-cw").click();
+  await until(() => project().photos[id].crop?.rotate === 90, "rotated");
+  doc().getElementById("crop-reset").click();
+  await until(() => !project().photos[id].crop?.rotate, "reset");
+  // free a slot by dropping it back on the tray
+  dnd(slot(1), doc().getElementById("tray"));
+  await until(() => project().slots["03"][1] === null && thumbs().length === 4, "freed");
+  // warning marker: March has fewer than four photos
+  if (!doc().querySelector("#page option[value='03']").textContent.includes("⚠")) throw new Error("no warning marker");
+  document.getElementById("out").textContent = "PASS photos";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

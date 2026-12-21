@@ -1,0 +1,109 @@
+// "Photos" section: upload photos into the tray of the current page, drag them into the slots, crop them.
+import { putPhoto, getPhoto, deletePhoto } from "../store.js";
+import { mountCrop } from "./crop.js";
+import { state, update, PAGES } from "../app.js";
+
+const MAX_PX = 3500;  // long edge of the stored working copy
+const urls = new Map();
+let selected = null;  // tray photo chosen for click-to-place
+let cropId = null;    // placed photo shown in the crop panel
+
+const slotCount = page => (page === "cover" ? 1 : 4);
+const slotsOf = (project, page) => (project.slots[page] ||= Array(slotCount(page)).fill(null));
+const thumb = async id => urls.get(id) || (urls.set(id, URL.createObjectURL(await getPhoto(id))), urls.get(id));
+
+/** Store the files as photos of `page` ("cover" or "01".."12"); EXIF rotation is applied, the long edge is capped. */
+export async function addPhotos(files, page) {
+  for (const file of files) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { continue; }  // not an image
+    const k = Math.min(1, MAX_PX / Math.max(bmp.width, bmp.height));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92));
+    const id = "p" + Math.random().toString(36).slice(2, 10);
+    await putPhoto(id, blob);
+    update(p => { p.photos[id] = { name: file.name, month: page, width: bmp.width, height: bmp.height }; });
+  }
+  document.dispatchEvent(new Event("photos-changed"));
+}
+
+export const photosSection = {
+  id: "photos", title: "Photos", perPage: true,
+  render(box, { project }) {
+    const page = state.page;
+    const slots = slotsOf(project, page);
+    box.innerHTML = `<h2>${page === "cover" ? "Cover photo" : "Photos for " + document.querySelector(`#page option[value="${page}"]`).textContent.replace(" ⚠", "")}</h2>
+      <div id="slots"></div>
+      <div id="crop"></div>
+      <h3>Tray</h3>
+      <div id="tray"><p class="hint empty">Drop photos here or <label class="link">choose files<input type="file" accept="image/*" multiple hidden></label></p></div>
+      <p><button id="photos-next" class="primary">Done — next page ▶</button></p>`;
+    const redraw = () => { this.render(box, { project }); };
+    const onChanged = () => (box.isConnected && state.page === page ? redraw() : document.removeEventListener("photos-changed", onChanged));
+    document.addEventListener("photos-changed", onChanged);
+    const place = (id, i) => update(p => { const s = slotsOf(p, page); s[i] = id; });
+
+    const slotsEl = box.querySelector("#slots");
+    slots.forEach((id, i) => {
+      const el = document.createElement("div");
+      el.className = "slot" + (id && cropId === id ? " current" : "") + (id && project.photos[id]?.crop?.disabled ? " off" : "");
+      el.innerHTML = id ? "" : `<span>${i + 1}</span>`;
+      if (id) { thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; }); el.draggable = true; }
+      el.ondragstart = e => e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: i }));
+      el.ondragover = e => e.preventDefault();
+      el.ondrop = e => {
+        e.preventDefault();
+        const d = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
+        if (!d) return;
+        update(p => { const s = slotsOf(p, page); if (d.from === "tray") s[i] = d.id; else [s[d.from], s[i]] = [s[i], s[d.from]]; });
+        redraw();
+      };
+      el.onclick = () => {
+        if (selected) { place(selected, i); cropId = selected; selected = null; }
+        else if (id) cropId = id; else return;
+        redraw();
+      };
+      slotsEl.append(el);
+    });
+
+    const crop = box.querySelector("#crop");
+    if (cropId && slots.includes(cropId)) mountCrop(crop, { project, id: cropId, page, update });
+    else cropId = null;
+
+    const tray = box.querySelector("#tray");
+    const placed = new Set(Object.values(project.slots).flat());
+    const mine = Object.entries(project.photos).filter(([id, ph]) => ph.month === page && !placed.has(id));
+    if (mine.length) tray.querySelector(".empty").remove();
+    for (const [id, ph] of mine) {
+      const el = document.createElement("div");
+      el.className = "photo" + (selected === id ? " selected" : "");
+      el.dataset.id = id; el.draggable = true; el.title = ph.name;
+      el.innerHTML = `<button title="Delete photo">✕</button>`;
+      thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; });
+      el.ondragstart = e => e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" }));
+      el.onclick = () => { selected = selected === id ? null : id; redraw(); };
+      el.querySelector("button").onclick = async e => {
+        e.stopPropagation();
+        await deletePhoto(id); URL.revokeObjectURL(urls.get(id)); urls.delete(id);
+        update(p => { delete p.photos[id]; });
+        redraw();
+      };
+      tray.append(el);
+    }
+    tray.ondragover = e => e.preventDefault();
+    tray.ondrop = async e => {
+      e.preventDefault();
+      if (e.dataTransfer.files?.length) { await addPhotos([...e.dataTransfer.files], page); return redraw(); }
+      const d = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
+      if (d && d.from !== "tray") { update(p => { slotsOf(p, page)[d.from] = null; }); redraw(); }
+    };
+    tray.querySelector("input")?.addEventListener("change", async e => { await addPhotos([...e.target.files], page); redraw(); });
+    box.querySelector("#photos-next").onclick = () => document.getElementById("next").click();
+  },
+};
+
+// N = next page, unless typing
+document.addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "n" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.querySelector("#nav .active")?.dataset.id === "photos") document.getElementById("next").click();
+});
