@@ -22,8 +22,11 @@
     <span class="grow"></span>
     <button id="download" class="primary">PDF herunterladen</button>
   </div>
-  <iframe id="preview" title="Seitenvorschau"></iframe>
-  <div id="loading" role="status"><div class="spinner"></div><p id="loading-text">Wird gestartet …</p></div>
+  <div id="stage">
+    <iframe id="preview" title="Seitenvorschau"></iframe>
+    <iframe id="preview-back" title="" tabindex="-1" aria-hidden="true" style="visibility:hidden"></iframe>
+    <div id="loading" role="status"><div class="spinner"></div><p id="loading-text">Wird gestartet …</p></div>
+  </div>
 </main>
 <script type="module" src="src/app.js"></script>
 </body>

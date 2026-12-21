@@ -35,9 +35,11 @@ export async function loadProject() {
   return saved;
 }
 export const putProject = project => tx("kv", "readwrite", s => s.put(project, "project"));
-export const putPhoto = (id, blob) => tx("photos", "readwrite", s => s.put(blob, id));
+let bgVersion = 0;  // changes when an uploaded season background changes, so cached previews of its pages are dropped
+export const backgroundVersion = () => bgVersion;
+export const putPhoto = (id, blob) => { if (id.startsWith("bg_")) bgVersion++; return tx("photos", "readwrite", s => s.put(blob, id)); };
 export const getPhoto = id => tx("photos", "readonly", s => s.get(id));
-export const deletePhoto = id => tx("photos", "readwrite", s => s.delete(id));
+export const deletePhoto = id => { if (id.startsWith("bg_")) bgVersion++; return tx("photos", "readwrite", s => s.delete(id)); };
 export const allPhotoIds = () => tx("photos", "readonly", s => s.getAllKeys());
 /** Replace the stored project and photos (Map id -> Blob). The new data is written before anything old is removed. */
 export async function replaceAll(project, photos) {

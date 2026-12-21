@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>preview</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html?nofetch"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 90000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(100); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const app = () => win().calGen;
+  const settled = () => until(() => !app().previewPending(), "preview settled");
+  const pick = v => { const p = doc().getElementById("page"); p.value = v; p.dispatchEvent(new Event("change")); };
+  await settled();
+  const r0 = app().renders();
+  if (r0 !== 1) throw new Error("expected one render for the cover, got " + r0);
+
+  pick("03"); await settled();
+  const r1 = app().renders();
+  if (r1 !== r0 + 1) throw new Error("first visit of March should render once: " + r1);
+  pick("cover"); await settled(); pick("03"); await settled(); pick("cover"); await settled();
+  if (app().renders() !== r1) throw new Error("switching between unchanged pages must not render again: " + app().renders());
+
+  // an edit that only the cover shows invalidates the cover, not March
+  app().update(p => { p.name = "Cache Kita"; });
+  await settled();
+  const r2 = app().renders();
+  if (r2 !== r1 + 1) throw new Error("name edit should re-render the cover once: " + r2);
+  pick("03"); await settled();
+  if (app().renders() !== r2) throw new Error("March does not show the name and must stay cached");
+
+  // no blank phase: always exactly one visible preview frame with a document while a new page is prepared
+  let bad = 0, samples = 0;
+  const watch = setInterval(() => {
+    const frames = [...doc().querySelectorAll("#stage iframe")];
+    const visible = frames.filter(f => f.style.visibility !== "hidden" && getComputedStyle(f).visibility !== "hidden");
+    samples++;
+    if (visible.length !== 1 || !visible[0].src) bad++;
+  }, 20);
+  app().update(p => { p.year = p.year + 1; });  // invalidates every page
+  await sleep(300); await settled(); await sleep(600);
+  clearInterval(watch);
+  if (bad) throw new Error(`${bad} of ${samples} samples had no visible preview`);
+  pick("04"); await settled();
+  if (app().renders() !== r2 + 2) throw new Error("year change should invalidate cached pages: " + app().renders());
+  document.getElementById("out").textContent = "PASS preview";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>
