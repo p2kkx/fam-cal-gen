@@ -12,29 +12,28 @@ export const holidaySection = {
     box.innerHTML = `<h2>Feiertage und besondere Tage</h2>
       <label>Bundesland
         <select id="state">${STATES.map(s => `<option value="${s.code}" ${s.code === project.state ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
-      <p><button id="load-holidays"></button> <span id="holiday-status" class="hint"></span></p>
-      <p class="hint">Die gesetzlichen Feiertage kommen von openholidaysapi.org (offene Daten). Übertragen werden nur Jahr und Bundesland.
+      <p id="holiday-status" class="hint" role="status"></p>
+      <p class="hint">Beim Wechsel des Bundeslands werden die gesetzlichen Feiertage automatisch von openholidaysapi.org (offene Daten) geladen. Übertragen werden nur Jahr und Bundesland.
         Mit dem Haken in der ersten Spalte bestimmst du, welche Tage im Kalender erscheinen. Feiertage sind orange, andere Tage blau; an Feiertagen unter der Woche ist die Kita zu.</p>
       <table id="holidays"><thead><tr><th title="Im Kalender anzeigen">Zeigen</th><th>Name</th><th title="Gesetzlicher Feiertag">Feiertag</th><th>Regel</th><th>Wert</th><th>Datum</th><th></th></tr></thead><tbody></tbody></table>
       <p><button id="add-holiday">+ Hinzufügen</button> <button id="reset-holidays">Standard (Baden-Württemberg)</button></p>`;
-    const body = box.querySelector("tbody"), status = box.querySelector("#holiday-status"), load = box.querySelector("#load-holidays");
+    const body = box.querySelector("tbody"), status = box.querySelector("#holiday-status");
     const nameOf = code => STATES.find(s => s.code === code)?.name || "";
     const stateName = () => nameOf(project.state);
-    const labelLoad = () => { load.textContent = `Feiertage ${year()} für ${stateName()} laden`; };
-    labelLoad();
     const stale = project.holiday_source && project.holiday_source.year !== year();
     if (project.holiday_source) status.textContent = stale
-      ? `⚠ Geladen für ${project.holiday_source.year} – bitte für ${year()} neu laden.` : `✓ Geladen für ${nameOf(project.holiday_source.state)} ${project.holiday_source.year}.`;
+      ? `⚠ Geladen für ${project.holiday_source.year}. Ändere das Jahr oder wähle das Bundesland erneut, um die Feiertage für ${year()} zu laden.` : `✓ Geladen für ${nameOf(project.holiday_source.state)} ${project.holiday_source.year}.`;
 
-    box.querySelector("#state").onchange = e => { update(p => { p.state = e.target.value; }); labelLoad(); };
-    load.onclick = async () => {
-      status.textContent = "Wird geladen …";
+    box.querySelector("#state").onchange = async e => {  // a new state loads its holidays right away
+      const code = e.target.value;
+      update(p => { p.state = code; });
+      status.textContent = `Feiertage ${year()} für ${nameOf(code)} werden geladen …`;
       try {
-        const list = await fetchHolidays(year(), project.state);
-        update(p => { p.holidays = replacePublicHolidays(p.holidays, list); p.holiday_source = { state: p.state, year: year() }; });
+        const list = await fetchHolidays(year(), code);
+        update(p => { p.holidays = replacePublicHolidays(p.holidays, list); p.holiday_source = { state: code, year: year() }; });
         this.render(box, { project, update });
-      } catch (e) {
-        status.textContent = `⚠ ${e.message}. Die bisherigen Einträge bleiben erhalten (Offline-Standard: Baden-Württemberg).`;
+      } catch (err) {
+        status.textContent = `⚠ ${err.message}. Die bisherigen Einträge bleiben erhalten (Offline-Standard: Baden-Württemberg). Wähle das Bundesland erneut, um es noch einmal zu versuchen.`;
       }
     };
 

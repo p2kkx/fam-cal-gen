@@ -36,6 +36,7 @@ function season(s) {
     else if (k === "clouds") check(int(v, 0, 50));
     else if (k === "decoration_count") check(int(v, 0, 1000));
     else if (k === "sun") check(typeof v === "boolean");
+    else if (k === "image") check(typeof v === "string" && /^bg_(winter|spring|summer|autumn)$/.test(v));
     else if (k === "seed") check(v === null || int(v, 0, 2 ** 31));
     else fail();
   }

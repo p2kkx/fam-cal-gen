@@ -3,7 +3,7 @@
 <script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
-const frame = document.getElementById("app"), doc = () => frame.contentDocument;
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
 const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles: true }));
 const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.textContent === name).click();
 (async () => {
@@ -39,6 +39,16 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   await until(() => app().closing_days[m].date === "2026-12-24" && !("from" in app().closing_days[m]), "single day collapses to {date}");
 
   // year: switch to "next"
+  // choosing another state loads its holidays automatically (no button)
+  open("Feiertage");
+  if (doc().getElementById("load-holidays")) throw new Error("the load button should be gone");
+  const realFetch = win().fetch.bind(win());
+  win().fetch = async (url, ...rest) => String(url).includes("openholidaysapi.org") && String(url).includes("DE-BY")
+    ? { ok: true, json: async () => [{ startDate: "2027-08-08", endDate: "2027-08-08", type: "Public", name: [{ language: "DE", text: "Friedensfest" }], nationwide: false }] }
+    : realFetch(url, ...rest);
+  const state = doc().getElementById("state");
+  state.value = "DE-BY"; fire(state, "change");
+  await until(() => app().holiday_source?.state === "DE-BY" && app().holidays.some(h => h.name === "Friedensfest" && h.date === "2027-08-08"), "holidays loaded for Bayern");
   open("Projekt");
   const year = doc().getElementById("project-year");
   year.value = "2028"; fire(year);

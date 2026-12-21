@@ -23,6 +23,9 @@ export function placements(project, pages) {
   return out;
 }
 
+/** Uploaded season backgrounds: [{id, path}], id = key in the photo store, path below img/ for the renderer. */
+export const backgroundPlacements = project => Object.entries(project.scenes.seasons).filter(([, s]) => s.image).map(([name, s]) => ({ id: s.image, path: `_bg/${name}.jpg` }));
+
 /** img.json content for all placed photos. */
 export function buildImg(project) {
   const img = { images: {} };
@@ -35,7 +38,7 @@ export function buildImg(project) {
 }
 
 export async function photoFiles(project, pages) {
-  return Promise.all(placements(project, pages).map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
+  return Promise.all([...placements(project, pages), ...backgroundPlacements(project)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
 }
 
 /** Number of enabled photos in a month (the calendar shows up to 4). */

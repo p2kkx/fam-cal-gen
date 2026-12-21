@@ -1,5 +1,7 @@
 // Editor for the season scenes (scenes.json): colours, trees, clouds, sun, decoration, seed, cover background.
 import { esc } from "../dom.js";
+import { putPhoto, getPhoto, deletePhoto } from "../store.js";
+import { workingCopy } from "../photos/work.js";
 
 const SEASON_NAMES = { winter: "Winter", spring: "Frühling", summer: "Sommer", autumn: "Herbst" };
 const SEASON_MONTH = { winter: "01", spring: "04", summer: "07", autumn: "10" };  // month page that shows the season
@@ -26,9 +28,17 @@ export const backgroundSection = {
     const set = (key, value) => update(p => { p.scenes.seasons[name][key] = value; });
     const color = key => `<input type="color" data-k="${key}" value="${esc(scenes.seasons[name][key])}">`;
 
-    const draw = () => {
+    const draw = async () => {
       const s = scenes.seasons[name];
+      const thumb = s.image ? URL.createObjectURL(await getPhoto(s.image)) : "";
       fields.innerHTML = `
+        <fieldset class="group"><legend>Eigenes Hintergrundbild</legend>
+          <p class="hint">Ersetzt die gezeichnete Landschaft dieser Jahreszeit (Monatsseiten, Schilder, Titelseite).</p>
+          ${thumb ? `<img id="bg-thumb" src="${thumb}" alt="Hintergrundbild ${esc(SEASON_NAMES[name])}">` : ""}
+          <p class="actions"><label class="link">${thumb ? "Bild ersetzen …" : "Bild hochladen …"}<input id="bg-file" type="file" accept="image/*" hidden></label>
+          ${thumb ? `<button id="bg-remove">Entfernen</button>` : ""}</p>
+        </fieldset>
+        ${s.image ? "" : `
         <fieldset class="group"><legend>Landschaft</legend>
           ${row("Himmel", color("sky"))}
           ${row("Boden", color("ground"))}
@@ -43,7 +53,7 @@ export const backgroundSection = {
           ${row("Farben", `<span id="decor" class="colors"></span>`)}
           ${row("Blütenmitte", color("decoration_centre"))}
           ${row("Zufallswert", `<span class="colors"><input type="number" id="seed" value="${esc(s.seed ?? "")}" placeholder="Standard"><button id="reroll" title="Neue zufällige Anordnung">🎲 Würfeln</button></span>`)}
-        </fieldset>
+        </fieldset>`}
         <fieldset class="group"><legend>Farben der Jahreszeit</legend>
           ${row("Beschriftung", `<input type="text" data-k="label" value="${esc(s.label)}">`)}
           ${row("Hauptfarbe", color("main"))}
@@ -56,6 +66,20 @@ export const backgroundSection = {
         const handler = () => { set(k, read()); if (el.type === "range") el.nextElementSibling.textContent = el.value; };
         el[el.type === "checkbox" || el.tagName === "SELECT" ? "onchange" : "oninput"] = handler;
       });
+      fields.querySelector("#bg-file").onchange = async e => {
+        const copy = e.target.files[0] && await workingCopy(e.target.files[0], 2400);
+        if (!copy) return;
+        const id = `bg_${name}`;
+        await putPhoto(id, copy.blob);
+        update(p => { p.scenes.seasons[name].image = id; });
+        draw();
+      };
+      fields.querySelector("#bg-remove")?.addEventListener("click", async () => {
+        await deletePhoto(scenes.seasons[name].image);
+        update(p => { delete p.scenes.seasons[name].image; });
+        draw();
+      });
+      if (s.image) return;
       colorList(fields.querySelector("#crowns"), "crowns");
       colorList(fields.querySelector("#decor"), "decoration_colors");
       fields.querySelector("#seed").oninput = e => set("seed", e.target.value === "" ? null : Math.abs(Math.trunc(Number(e.target.value))));
@@ -88,6 +112,7 @@ export const backgroundSection = {
     box.querySelector("#reset-scenes").onclick = async () => {
       if (!confirm("Alle Hintergründe auf die Standardwerte zurücksetzen?")) return;
       const d = await (await fetch(new URL("../../default_scenes.json", import.meta.url))).json();
+      for (const n of Object.keys(SEASON_NAMES)) await deletePhoto(`bg_${n}`);  // uploaded backgrounds go too
       update(p => { p.scenes = d; });
       this.render(box, { project, update });
     };

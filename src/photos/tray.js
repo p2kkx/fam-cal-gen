@@ -1,6 +1,7 @@
 // "Photos" section: upload photos into the tray of the current page, drag them into the slots, crop them.
 import { putPhoto, getPhoto, deletePhoto } from "../store.js";
 import { mountCrop } from "./crop.js";
+import { workingCopy } from "./work.js";
 import { state, update, PAGES } from "../app.js";
 
 const MAX_PX = 3500;  // long edge of the stored working copy
@@ -15,22 +16,34 @@ const slotCount = page => (page === "cover" ? 1 : 4);
 const slotsOf = (project, page) => (project.slots[page] ||= Array(slotCount(page)).fill(null));
 const thumb = async id => urls.get(id) || (urls.set(id, URL.createObjectURL(await getPhoto(id))), urls.get(id));
 
+// large preview of a tray photo while hovering it
+function zoomBox() {
+  let z = document.getElementById("photo-zoom");
+  if (!z) { z = Object.assign(document.createElement("div"), { id: "photo-zoom" }); z.append(document.createElement("img")); z.style.display = "none"; document.body.append(z); }
+  return z;
+}
+async function showZoom(id, e) {
+  const z = zoomBox();
+  z.querySelector("img").src = await thumb(id);
+  z.style.display = "block";
+  moveZoom(e);
+}
+function moveZoom(e) {
+  const z = zoomBox(), w = z.offsetWidth || 440, h = z.offsetHeight || 340;
+  z.style.left = Math.min(e.clientX + 18, innerWidth - w - 8) + "px";
+  z.style.top = Math.max(8, Math.min(e.clientY - h / 2, innerHeight - h - 8)) + "px";
+}
+const hideZoom = () => { zoomBox().style.display = "none"; };
+
 /** Store the files as photos of `page` ("cover" or "01".."12"); EXIF rotation is applied, the long edge is capped. */
 export async function addPhotos(files, page) {
   for (const file of files) {
-    let bmp;
-    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { continue; }  // not an image
-    const [ow, oh] = [bmp.width, bmp.height];  // close() resets the size to 0
-    const k = Math.min(1, MAX_PX / Math.max(ow, oh));
-    const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(ow * k), height: Math.round(oh * k) });
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);  // transparent PNGs become white, not black
-    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92));
+    const copy = await workingCopy(file, MAX_PX);
+    if (!copy) continue;
+    const { blob, width, height } = copy;
     const id = "p" + Math.random().toString(36).slice(2, 10);
     await putPhoto(id, blob);
-    update(p => { p.photos[id] = { name: file.name, month: page, width: ow, height: oh }; });
+    update(p => { p.photos[id] = { name: file.name, month: page, width, height }; });
   }
   document.dispatchEvent(new Event("photos-changed"));
   if (!localStorage.getItem("cal-gen-web.backup-hint")) {
@@ -97,7 +110,10 @@ export const photosSection = {
       el.dataset.id = id; el.draggable = true; el.title = ph.name;
       el.innerHTML = `<button title="Foto löschen">✕</button>`;
       thumb(id).then(u => { el.style.backgroundImage = `url(${u})`; });
-      el.ondragstart = e => e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" }));
+      el.ondragstart = e => { hideZoom(); e.dataTransfer.setData("text/plain", JSON.stringify({ id, from: "tray" })); };
+      el.onmouseenter = e => showZoom(id, e);
+      el.onmousemove = moveZoom;
+      el.onmouseleave = hideZoom;
       el.onclick = () => { selected = selected === id ? null : id; redraw(); };
       el.querySelector("button").onclick = async e => {
         e.stopPropagation();

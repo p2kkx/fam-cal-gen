@@ -29,12 +29,14 @@ export async function importZip(file) {
   if (!entry) throw new Error("Das ist keine gültige Sicherungsdatei dieses Programms (project.json fehlt).");
   const project = JSON.parse(new TextDecoder().decode(entry.bytes));
   validateProject(project);
+  const bgIds = new Set(Object.values(project.scenes.seasons).map(s => s.image).filter(Boolean));
   const photos = new Map(files.filter(f => f.path.startsWith("photos/")).map(f => [f.path.slice(7, -4), f.bytes]));
+  for (const s of Object.values(project.scenes.seasons)) if (s.image && !photos.has(s.image)) delete s.image;  // exported without photos
   for (const id of Object.keys(project.photos)) if (!photos.has(id)) {  // exported without photos: forget the missing ones
     delete project.photos[id];
     for (const slots of Object.values(project.slots)) slots.forEach((s, i) => { if (s === id) slots[i] = null; });
   }
-  const blobs = new Map([...photos].filter(([id]) => project.photos[id]).map(([id, bytes]) => [id, new Blob([bytes], { type: "image/jpeg" })]));
+  const blobs = new Map([...photos].filter(([id]) => project.photos[id] || bgIds.has(id)).map(([id, bytes]) => [id, new Blob([bytes], { type: "image/jpeg" })]));
   await replaceAll(project, blobs);
 }
 

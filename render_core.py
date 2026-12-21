@@ -100,6 +100,7 @@ def easter(year):
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+BG_ROOT = ""  # folder with uploaded season backgrounds (<season>.jpg), set by render_pdf
 IMG = {"images": {}}  # img.json content of the project being rendered (set by render_pdf)
 
 
@@ -237,6 +238,11 @@ def draw_art(c, month, x, y, w, h, season, gh=0.35):
     p = c.beginPath()
     p.rect(x, y, w, h)
     c.clipPath(p, stroke=0, fill=0)
+    bg = os.path.join(BG_ROOT, f"{season}.jpg")
+    if sc.get("image") and os.path.exists(bg):  # an uploaded background replaces the drawn scene
+        draw_pil(c, load_crop(bg, w / h, 1800, {}), x, y, w, h)
+        c.restoreState()
+        return
     sky, ground = sc["sky"], sc["ground"]
     c.setFillColor(hexc(sky))
     c.rect(x, y, w, h, stroke=0, fill=1)
@@ -620,8 +626,9 @@ def closed_kita_icon(c, x, y, s):
 
 def render_pdf(project, pages, img_root):
     """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README)."""
-    global IMG
+    global IMG, BG_ROOT
     IMG = project.get("img") or {"images": {}}
+    BG_ROOT = os.path.join(img_root, "_bg")
     set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
     set_print(project.get("print"))

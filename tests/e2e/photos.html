@@ -16,6 +16,12 @@ const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t
   const thumbs = () => [...doc().querySelectorAll("#tray .photo")];
   await until(() => thumbs().length === 5, "5 photos in the tray");
   const first = thumbs()[0], id = first.dataset.id;
+  // hovering a tray photo shows it large next to the cursor
+  first.dispatchEvent(new (win().MouseEvent)("mouseenter", { bubbles: false, clientX: 100, clientY: 300 }));
+  const zoom = await until(() => doc().getElementById("photo-zoom"), "zoom tooltip");
+  await until(() => zoom.style.display !== "none" && zoom.querySelector("img").src.startsWith("blob:"), "zoom shows the photo");
+  first.dispatchEvent(new (win().MouseEvent)("mouseleave", { bubbles: false }));
+  await until(() => zoom.style.display === "none", "zoom hidden again");
   const slot = i => doc().querySelectorAll("#slots .slot")[i];
   const before = doc().getElementById("preview").src;
   dnd(first, slot(1));

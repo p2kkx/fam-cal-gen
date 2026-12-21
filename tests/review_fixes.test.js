@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { placements, buildImg } from "../src/photos/sync.js";
+import { placements, buildImg, backgroundPlacements } from "../src/photos/sync.js";
 import { validateProject } from "../src/validate.js";
 import { ruleDate, parseRule } from "../src/rules.js";
 import { replacePublicHolidays } from "../src/holidays_api.js";
@@ -48,3 +48,14 @@ test("replacePublicHolidays keeps custom entries and off choices, demotes Easter
 });
 
 test("esc escapes markup characters", () => assert.equal(esc('<a href="x">&'), "&lt;a href=&quot;x&quot;&gt;&amp;"));
+
+test("backgroundPlacements lists the uploaded season backgrounds", () => {
+  const p = { scenes: { seasons: { summer: { image: "bg_summer" }, winter: {}, spring: { image: "bg_spring" } } } };
+  assert.deepEqual(backgroundPlacements(p), [{ id: "bg_summer", path: "_bg/summer.jpg" }, { id: "bg_spring", path: "_bg/spring.jpg" }]);
+});
+
+test("validateProject accepts a season background id and rejects anything else", () => {
+  const p = base(); p.scenes.seasons = { summer: { image: "bg_summer" } };
+  assert.doesNotThrow(() => validateProject(p));
+  for (const bad of ["../x", "bg_autumn<b>", "photo1", 5]) { const q = base(); q.scenes.seasons = { summer: { image: bad } }; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+});

@@ -46,7 +46,8 @@ h3 { font-size: 13px; margin: 12px 0 4px; }
 #resizer:hover, body.resizing #resizer { background: #3b7fc4; }
 body.resizing { user-select: none; }
 body.resizing #preview { pointer-events: none; }
-h1 button { font-size: 12px; padding: 2px 8px; margin-left: 8px; }
+aside h1 { display: flex; align-items: center; justify-content: space-between; }
+h1 button { font-size: 12px; padding: 2px 8px; font-weight: 400; }
 dialog { max-width: 640px; border: 1px solid #ccc; border-radius: 8px; padding: 16px 24px; }
 dialog::backdrop { background: #0006; }
 dialog h2 { margin-top: 0; }
@@ -72,3 +73,6 @@ fieldset.group legend { font-weight: 600; padding: 0 6px; }
 .seasons button.active { background: #3b7fc4; color: #fff; border-color: #3b7fc4; }
 button.mini { padding: 1px 8px; }
 .actions { margin-top: 14px; }
+#bg-thumb { display: block; width: 100%; max-height: 220px; object-fit: contain; background: #eee; border-radius: 4px; margin: 6px 0; }  /* whole image, not cropped */
+#photo-zoom { position: fixed; z-index: 20; pointer-events: none; background: #fff; padding: 6px; border-radius: 6px; box-shadow: 0 6px 24px #0007; }
+#photo-zoom img { display: block; max-width: 440px; max-height: 340px; }

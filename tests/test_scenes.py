@@ -69,5 +69,34 @@ class Scenes(unittest.TestCase):
         self.assertNotEqual(raster(with_scenes, 1), raster(plain, 1))
 
 
+    def test_uploaded_background_replaces_the_drawn_scene(self):
+        from PIL import Image
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "_bg"))
+        Image.new("RGB", (900, 600), (255, 0, 0)).save(os.path.join(root, "_bg", "summer.jpg"))
+        project = default_project()
+        project["scenes"] = scenes()
+        drawn = write_tmp(render_core.render_pdf(project, ["07"], root))
+        project["scenes"] = copy.deepcopy(project["scenes"])
+        project["scenes"]["seasons"]["summer"]["image"] = "bg_summer"
+        replaced = write_tmp(render_core.render_pdf(project, ["07"], root))
+        self.assertNotEqual(raster(drawn, 1), raster(replaced, 1))
+        data = raster(replaced, 1)
+        w, h = [int(x) for x in data.split(b"\n")[1].split()]
+        px = data[-w * h * 3:]
+        i = (int(h * 0.25) * w + w // 2) * 3  # inside the top half, where the background is
+        self.assertGreater(px[i], 200)  # red
+        self.assertLess(px[i + 1], 60)
+
+    def test_missing_background_file_falls_back_to_the_drawn_scene(self):
+        project = default_project()
+        project["scenes"] = scenes()
+        project["scenes"]["seasons"]["summer"]["image"] = "bg_summer"
+        a = write_tmp(render_core.render_pdf(project, ["07"], "/nonexistent"))
+        project["scenes"]["seasons"]["summer"].pop("image")
+        b = write_tmp(render_core.render_pdf(project, ["07"], "/nonexistent"))
+        self.assertEqual(raster(a, 1), raster(b, 1))
+
+
 if __name__ == "__main__":
     unittest.main()
