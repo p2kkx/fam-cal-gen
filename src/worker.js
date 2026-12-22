@@ -10,10 +10,10 @@ try { importScripts("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js");
 let py;
 
 const ready = (async () => {
-  post({ type: "status", text: "Python wird geladen …" });
+  post({ type: "status", text: "Editor wird vorbereitet …" });
   py = await loadPyodide();
   await py.loadPackage(["pillow", "micropip"]);
-  post({ type: "status", text: "reportlab wird installiert …" });
+  post({ type: "status", text: "Editor wird vorbereitet …" });
   await py.pyimport("micropip").install(["chardet-5.2.0-py3-none-any.whl", "reportlab-4.3.1-py3-none-any.whl"].map(n => root + "vendor/" + n));
   py.FS.mkdirTree("/app/fonts");
   const fetchBytes = async p => new Uint8Array(await (await fetch(root + p)).arrayBuffer());

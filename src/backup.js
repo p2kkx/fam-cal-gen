@@ -1,3 +1,4 @@
+import { downloadPdf } from "./app.js";
 // Project backup: export / import as a ZIP. project.json restores everything. The other JSON files are
 // human-readable copies (calendar.json, scenes.json …); the CLI cannot read the dated holidays or the photo paths.
 // README.txt explains how to restore and names the app address.
@@ -47,15 +48,19 @@ export async function importZip(file) {
 export const wipe = clearAll;
 
 export const backupSection = {
-  id: "backup", title: "Sichern",
+  id: "backup", title: "Speichern",
   render(box, { project }) {
-    box.innerHTML = `<h2>Projekt sichern</h2>
+    box.innerHTML = `<h2>PDF für den Druck</h2>
+      <p><button id="download" class="primary">PDF herunterladen</button></p>
+      <p class="hint">Erzeugt den ganzen Kalender (Titelseite und 12 Monate) in voller Qualität. Das kann einen Moment dauern.</p>
+      <h2>Projekt sichern</h2>
       <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst, den Rechner wechselst oder der Browser lange nicht benutzt wurde (Safari löscht dann Webseiten-Daten), ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
       <p><button id="export-photos" class="primary">Sicherung mit Fotos herunterladen</button></p>
       <p><button id="export-plain">Sicherung ohne Fotos herunterladen</button></p>
       <h3>Wiederherstellen</h3>
       <p><label class="link">Sicherungsdatei öffnen …<input id="import-file" type="file" accept=".zip,application/zip" hidden></label></p>
       <p id="backup-status" class="hint"></p>`;
+    box.querySelector("#download").onclick = e => downloadPdf(e.target);
     const status = box.querySelector("#backup-status");
     const download = async withPhotos => {
       status.textContent = "Wird erstellt …";

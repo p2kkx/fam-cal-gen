@@ -99,6 +99,17 @@ export function requestPreview(immediate = false) {
   if (immediate) run(); else previewTimer = setTimeout(run, 400);
 }
 
+/** Render the whole calendar and download it (button in the Speichern section). */
+export async function downloadPdf(button) {
+  button.disabled = true;
+  try {
+    const blob = await renderAll();
+    Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` }).click();
+    $("status").textContent = "Bereit";
+  } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
+  button.disabled = false;
+}
+
 /** The whole calendar (cover + 12 months) as a PDF Blob. */
 export async function renderAll() {
   return render(renderProject(), PAGES, { final: true, files: await photoFiles(state.project, PAGES), clearImg: true });
@@ -153,15 +164,6 @@ async function main() {
   pick.onchange = () => { state.page = pick.value; if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(true); };
   $("prev").onclick = () => { pick.selectedIndex = Math.max(0, pick.selectedIndex - 1); pick.onchange(); };
   $("next").onclick = () => { pick.selectedIndex = Math.min(PAGES.length - 1, pick.selectedIndex + 1); pick.onchange(); };
-  $("download").onclick = async () => {
-    $("download").disabled = true;
-    try {
-      const blob = await renderAll();
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` });
-      a.click();
-    } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
-    $("download").disabled = false;
-  };
 
   const nav = $("nav");
   for (const s of state.sections) {

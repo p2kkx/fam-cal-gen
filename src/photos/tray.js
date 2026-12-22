@@ -54,7 +54,7 @@ export async function addPhotos(files, page) {
   document.dispatchEvent(new Event("photos-changed"));
   if (!localStorage.getItem("cal-gen-web.backup-hint")) {
     localStorage.setItem("cal-gen-web.backup-hint", "1");
-    const t = Object.assign(document.createElement("div"), { id: "toast", textContent: "Tipp: Die Fotos liegen nur in diesem Browser. Unter „Sichern“ kannst du dein Projekt herunterladen." });
+    const t = Object.assign(document.createElement("div"), { id: "toast", textContent: "Tipp: Die Fotos liegen nur in diesem Browser. Unter „Speichern“ kannst du dein Projekt herunterladen." });
     document.body.append(t);
     setTimeout(() => t.remove(), 12000);
   }

@@ -12,9 +12,9 @@ const png = (w, h, color) => new Promise(r => { const c = Object.assign(document
   const settled = () => until(() => !app().previewPending(), "preview settled", 90000);
   const go = v => { $("page").value = v; $("page").dispatchEvent(new Event("change")); };
   const photos = () => [...doc().querySelectorAll("#overlay g.photo")];
-  // no tabs any more, the page selector sits in the sidebar, the download button above the status
+  // no tabs any more, the page selector sits in the sidebar, the PDF download lives in the Speichern section
   if ($("tab-layout") || $("tab-pdf")) throw new Error("tabs should be gone");
-  if (!$("side").contains($("page")) || !($("download").compareDocumentPosition($("status")) & 4)) throw new Error("page selector / download button misplaced");
+  if (!$("side").contains($("page")) || $("download")) throw new Error("page selector / download button misplaced");
   if (!$("lay-tools").hidden) throw new Error("tools visible without photos");
 
   go("03"); await settled();
