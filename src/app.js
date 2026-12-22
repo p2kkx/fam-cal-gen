@@ -8,7 +8,9 @@ import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { backupSection, exportZip, importZip, wipe } from "./backup.js";
 import { unzipBlob } from "./render.js";
-import { renderLayoutEditor } from "./photos/layout_editor.js";
+import { renderOverlay, initLayoutTools } from "./photos/layout_editor.js";
+import { showPdf, watchResize } from "./viewer.js";
+import { shownIds } from "./photos/layout.js";
 import { ensureHolidays } from "./holidays_sync.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
@@ -18,75 +20,51 @@ export const PAGES = ["cover", ...Array.from({ length: 12 }, (_, i) => String(i 
 const PAGE_LABEL = ["Titelseite", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const $ = id => document.getElementById(id);
 
-export const state = { project: null, page: "cover", sections: [] };
-let previewTimer = null, tab = "pdf";
-
-/** Switch between the PDF preview and the photo layout editor. */
-function showTab(t) {
-  tab = t;
-  $("tab-pdf").classList.toggle("on", t === "pdf"); $("tab-layout").classList.toggle("on", t === "layout");
-  $("layout").hidden = t !== "layout";
-  if (t === "layout") { if (!$("loading").classList.contains("error")) setLoading(false); renderLayoutEditor($("layout")); }
-  else { if (previewPending()) setLoading(true, "Seite wird erstellt …"); requestPreview(true); }
-}
+export const state = { project: null, page: "cover", sections: [], final: false };  // final: show the finished page with its photos instead of the photo editor
+let previewTimer = null;
 
 /** Spinner over the preview while something loads (Python start, rendering). */
 export function setLoading(on, text = "", error = false) {
   const el = $("loading");
   el.hidden = !on;
+  el.classList.toggle("soft", on && !error && !!$("view").dataset.n);  // a page is already shown: only a small badge, the editor stays usable
   el.classList.toggle("error", error);
   if (text) $("loading-text").textContent = text;
 }
 
 export const resolveYear = y => (Number.isInteger(Number(y)) && Number(y) > 0 ? Number(y) : new Date().getFullYear() + 1);
-export const renderProject = () => ({ ...state.project, year: resolveYear(state.project.year), img: buildImg(state.project) });
+/** The project as the renderer needs it; `barePage`: that page without photos (the editor draws them on top). */
+export const renderProject = barePage => {
+  const p = barePage ? { ...state.project, slots: { ...state.project.slots, [barePage]: [] } } : state.project;
+  return { ...state.project, year: resolveYear(state.project.year), img: buildImg(p) };
+};
 
 /** Change the project, autosave it and refresh the preview. */
 export function update(fn) {
   fn(state.project);
-  if (tab === "layout") renderLayoutEditor($("layout"));
   saveProject(state.project);
   refreshLabels();
   requestPreview();
+  renderOverlay();
 }
 
-// ---- preview: cached per page, double-buffered so the PDF never disappears while the next one loads
-const PDF_VIEW = "#toolbar=0&navpanes=0&view=Fit";
-const cache = new Map();  // page -> {sig, url}
-let front = null, back = null, renderCount = 0, inflight = 0, spinnerTimer = null;
-const SWAP_TIMEOUT = 1500;  // ms: swap even if the PDF viewer never reports "load"
+// ---- preview: one render per page and look, cached; the PDF is drawn as a picture (viewer.js) and swapped in when ready
+const cache = new Map();  // page|mode -> {sig, blob}
+let renderCount = 0, inflight = 0, spinnerTimer = null;
 
 export const previewPending = () => previewTimer != null || inflight > 0;
 
-/** Everything that changes how `page` looks, as a string: equal strings = the cached PDF is still right. */
-function pageSignature(page) {
-  const p = state.project, month = page !== "cover";
-  const ids = (p.slots[page] || []).filter(Boolean);
-  return JSON.stringify({
-    year: resolveYear(p.year), colors: p.colors, print: p.print, scenes: p.scenes, bg: backgroundVersion(), slots: p.slots[page],
-    photos: Object.fromEntries(ids.map(id => [id, p.photos[id]])),
-    ...(month ? { holidays: p.holidays, closing_days: p.closing_days, photo_frame: p.photo_frame, layout: p.layouts?.[page] } : { name: p.name }),
-  });
-}
+/** Month pages with photos are shown without them while editing: the editor draws the photos on top. */
+const isBare = page => !state.final && shownIds(state.project, page).length > 0;
 
-/** Show a PDF: load it into the hidden frame, then swap the frames. */
-function present(url) {
-  front ||= $("preview"); back ||= $("preview-back");
-  if (front.dataset.url === url) return Promise.resolve();
-  return new Promise(resolve => {
-    let done = false;
-    const swap = () => {
-      if (done) return;
-      done = true;
-      back.style.visibility = "visible"; front.style.visibility = "hidden";
-      front.id = "preview-back"; back.id = "preview";
-      [front, back] = [back, front];
-      resolve();
-    };
-    back.dataset.url = url;
-    back.onload = swap;
-    back.src = url + PDF_VIEW;
-    setTimeout(swap, SWAP_TIMEOUT);
+/** Everything that changes how `page` looks, as a string: equal strings = the cached picture is still right. */
+function pageSignature(page, bare) {
+  const p = state.project, month = page !== "cover";
+  const ids = bare ? [] : (p.slots[page] || []).filter(Boolean);
+  return JSON.stringify({
+    year: resolveYear(p.year), colors: p.colors, print: p.print, scenes: p.scenes, bg: backgroundVersion(), slots: bare ? null : p.slots[page],
+    photos: Object.fromEntries(ids.map(id => [id, p.photos[id]])),
+    ...(month ? { holidays: p.holidays, closing_days: p.closing_days, ...(bare ? {} : { photo_frame: p.photo_frame, layout: p.layouts?.[page] }) } : { name: p.name }),
   });
 }
 
@@ -95,20 +73,19 @@ export function requestPreview(immediate = false) {
   previewTimer = null;
   const run = async () => {
     previewTimer = null;
-    const page = state.page, sig = pageSignature(page), hit = cache.get(page);
+    const page = state.page, bare = isBare(page), key = page + (bare ? "|bare" : ""), sig = pageSignature(page, bare), hit = cache.get(key);
     inflight++;
     try {
-      if (hit && hit.sig === sig) await present(hit.url);  // unchanged: no rendering
+      const show = async blob => { await showPdf(blob, bare ? "bare" : "full"); renderOverlay(); };
+      if (hit && hit.sig === sig) await show(hit.blob);  // unchanged: no rendering
       else {
         clearTimeout(spinnerTimer);
-        spinnerTimer = setTimeout(() => { if (tab === "pdf") setLoading(true, "Seite wird erstellt …"); }, 250);  // quiet while the layout editor is open  // no blinking for quick renders
-        const blob = await render(renderProject(), [page], { files: await photoFiles(state.project, [page]), clearImg: true, preview: true });
+        spinnerTimer = setTimeout(() => setLoading(true, "Seite wird erstellt …"), 250);  // no blinking for quick renders
+        const blob = await render(renderProject(bare ? page : null), [page], { files: bare ? [] : await photoFiles(state.project, [page]), clearImg: true, preview: true });
         if (!blob) return;  // a newer request replaced this one
         renderCount++;
-        const url = URL.createObjectURL(blob);
-        if (hit) setTimeout(() => URL.revokeObjectURL(hit.url), SWAP_TIMEOUT * 2);
-        cache.set(page, { sig, url });
-        if (state.page === page && pageSignature(page) === sig) await present(url);  // still what the user looks at
+        cache.set(key, { sig, blob });
+        if (state.page === page && isBare(page) === bare && pageSignature(page, bare) === sig) await show(blob);  // still what the user looks at
       }
       $("status").textContent = "Bereit";
       clearTimeout(spinnerTimer);
@@ -148,6 +125,8 @@ function showSection(id) {
 
 async function main() {
   initResizer($("resizer"));
+  watchResize();
+  initLayoutTools();
   flushOnLeave();
   onSaveError.handler = e => { $("status").textContent = "⚠ Automatisches Speichern fehlgeschlagen: " + e.message; };
   $("info").onclick = () => showInfo(state.project, () => showSection("print"));
@@ -164,15 +143,14 @@ async function main() {
   registerSection(backgroundSection);
   registerSection(printSection);
   registerSection(backupSection);
-  window.calGen = { state, update, renderAll, previewPending, renders: () => renderCount, ensureHolidays: () => ensureHolidays(state.project, update), photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe, readZip: unzipBlob } };  // handle for the browser tests
+  window.calGen = { state, update, renderAll, previewPending, requestPreview, renders: () => renderCount, ensureHolidays: () => ensureHolidays(state.project, update), photos: { addPhotos, redraws }, backup: { exportZip: w => exportZip(state.project, w), importZip, wipe, readZip: unzipBlob } };  // handle for the browser tests
   window.calGen.persistRequested = true;
   if (!location.search.includes("nofetch")) window.calGen.ensureHolidays().catch(() => {});  // opening or creating a project: load the chosen state's holidays (the Feiertage tab shows the status)
   navigator.storage?.persist?.().then(ok => { window.calGen.persisted = ok; }, () => {});  // ask the browser not to evict our data
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));
-  $("tab-pdf").onclick = () => showTab("pdf"); $("tab-layout").onclick = () => showTab("layout");
-  pick.onchange = () => { state.page = pick.value; if (tab === "layout") renderLayoutEditor($("layout")); if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(true); };
+  pick.onchange = () => { state.page = pick.value; if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(true); };
   $("prev").onclick = () => { pick.selectedIndex = Math.max(0, pick.selectedIndex - 1); pick.onchange(); };
   $("next").onclick = () => { pick.selectedIndex = Math.min(PAGES.length - 1, pick.selectedIndex + 1); pick.onchange(); };
   $("download").onclick = async () => {

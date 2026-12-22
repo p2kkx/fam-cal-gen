@@ -25,14 +25,14 @@ const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t
   first.dispatchEvent(new (win().MouseEvent)("mouseleave", { bubbles: false }));
   await until(() => zoom.style.display === "none", "zoom hidden again");
   const slot = i => doc().querySelectorAll("#slots .slot")[i];
-  const before = doc().getElementById("preview").src;
+  const before = doc().getElementById("view").dataset.n;
   dnd(first, slot(1));
   await until(() => project().slots["03"][1] === id, "placed in slot 2");
   await until(() => doc().getElementById("crop-rotate-cw"), "editor opens right after placing");
   const order = doc().querySelector("#tray").compareDocumentPosition(doc().getElementById("slots"));
   if (!(order & 4)) throw new Error("the tray must come before the slots");
   await until(() => thumbs().length === 4, "tray shrank");
-  await until(() => doc().getElementById("preview").src !== before, "preview changed", 60000);
+  await until(() => doc().getElementById("view").dataset.n !== before, "preview changed", 60000);
   // swap two slots
   const second = thumbs()[0].dataset.id;
   dnd(thumbs()[0], slot(0));

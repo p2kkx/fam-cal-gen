@@ -23,8 +23,20 @@ export function autoLayout(n, framed) {
   return out;
 }
 
-/** Frame size (mm) of one photo of width pw. */
-export function frameSize(pw, framed) {
+/** Frame size (mm) of one photo of width pw (portrait: 2:3 instead of 3:2). */
+export function frameSize(pw, framed, portrait = false) {
   const f = framed ? FRAME.framed : FRAME.plain;
-  return { w: pw + 2 * f.side, h: pw / 1.5 + f.top + f.bot, ...f };
+  return { w: pw + 2 * f.side, h: (portrait ? pw * 1.5 : pw / 1.5) + f.top + f.bot, ...f };
 }
+
+/** Photo ids shown on a month page, in print order (empty slots are skipped, like the renderer does). */
+export const shownIds = (p, page) => (page === "cover" ? [] : (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 8));
+
+/** The hand-placed layout item of a photo, or null while the month is arranged automatically. */
+export function layoutItem(p, page, id) {
+  const ids = shownIds(p, page), lay = p.layouts?.[page];
+  return lay && lay.length === ids.length ? lay[ids.indexOf(id)] || null : null;
+}
+
+/** Crop aspect (width / height) of a photo on its page. */
+export const photoAspect = (p, page, id) => (page === "cover" ? 303 / 213 : layoutItem(p, page, id)?.portrait ? 2 / 3 : 3 / 2);

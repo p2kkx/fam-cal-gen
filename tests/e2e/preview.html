@@ -27,14 +27,9 @@ const frame = document.getElementById("app"), doc = () => frame.contentDocument,
   pick("03"); await settled();
   if (app().renders() !== r2) throw new Error("March does not show the name and must stay cached");
 
-  // no blank phase: always exactly one visible preview frame with a document while a new page is prepared
+  // never blank: the shown picture keeps its size and content while the next page is prepared
   let bad = 0, samples = 0;
-  const watch = setInterval(() => {
-    const frames = [...doc().querySelectorAll("#stage iframe")];
-    const visible = frames.filter(f => f.style.visibility !== "hidden" && getComputedStyle(f).visibility !== "hidden");
-    samples++;
-    if (visible.length !== 1 || !visible[0].src) bad++;
-  }, 20);
+  const watch = setInterval(() => { const v = doc().getElementById("view"); samples++; if (!v.width || !v.height || !v.dataset.n) bad++; }, 20);
   app().update(p => { p.year = p.year + 1; });  // invalidates every page
   await sleep(300); await settled(); await sleep(600);
   clearInterval(watch);

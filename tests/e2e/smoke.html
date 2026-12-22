@@ -9,10 +9,10 @@ const until = async (fn, what, ms = 120000) => { const end = Date.now() + ms; wh
   await until(() => doc().getElementById("loading") && !doc().getElementById("loading").hidden && doc().getElementById("loading-text").textContent, "spinner with text while Python starts", 8000);
   await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready");
   await until(() => doc().getElementById("loading").hidden, "spinner gone after the first preview");
-  const first = await until(() => doc().getElementById("preview").src, "first preview");
+  const first = await until(() => doc().getElementById("view").dataset.n, "first preview");
   const name = doc().getElementById("project-name");
   name.value = "Smoke Kita"; name.dispatchEvent(new Event("input", { bubbles: true }));
-  await until(() => doc().getElementById("preview").src !== first, "new preview after edit");
+  await until(() => doc().getElementById("view").dataset.n !== first, "new preview after edit");
   await sleep(800); // autosave is debounced
   frame.contentWindow.location.reload();
   await sleep(500);

@@ -71,6 +71,22 @@ class CustomLayout(unittest.TestCase):
     def test_a_custom_layout_for_another_photo_count_is_ignored(self):
         self.assertEqual(render_core.photo_layout(3, True, AREA_W, AREA_H, self.CUSTOM), render_core.photo_layout(3, True, AREA_W, AREA_H))
 
+    def test_portrait_photos_are_2_to_3(self):
+        b = render_core.photo_layout(1, True, AREA_W, AREA_H, [{"cx": 100, "cy": 100, "pw": 70, "rot": 0, "portrait": True}])[0]
+        self.assertAlmostEqual(b["ph"] / b["pw"], 1.5)
+        self.assertAlmostEqual(b["h"], b["ph"] + 5.5 + 10)
+
+    def test_photos_may_stick_out_over_the_page_edge(self):
+        b = render_core.photo_layout(1, True, AREA_W, AREA_H, [{"cx": 5, "cy": 205, "pw": 90, "rot": 0}])[0]
+        self.assertLess(b["x"], 0)
+        self.assertGreater(b["y"] + b["h"], AREA_H)
+
+    def test_draw_order_follows_z(self):
+        order = render_core.draw_order([{"z": 2}, {"z": 0}, {"z": 1}])
+        self.assertEqual(order, [1, 2, 0])
+        self.assertEqual(render_core.draw_order([{}, {}, {}]), [0, 1, 2])
+        self.assertEqual(render_core.draw_order(None, 3), [0, 1, 2])
+
     def test_garbage_values_do_not_crash_the_layout(self):
         bad = [{"cx": "x", "cy": None, "pw": -5, "rot": 999}, {"cx": 1}]
         self.assertEqual(render_core.photo_layout(2, True, AREA_W, AREA_H, bad), render_core.photo_layout(2, True, AREA_W, AREA_H))

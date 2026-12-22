@@ -384,7 +384,7 @@ def _custom_boxes(n, framed, custom):
             return None
         if not (10 <= pw <= 400 and -45 <= rot <= 45):
             return None
-        ph = pw / 1.5
+        ph = pw * 1.5 if c.get("portrait") is True else pw / 1.5
         side, top, bot = (4, 5.5, 10) if framed else (0, 0, 0)
         w, h = pw + 2 * side, ph + top + bot
         out.append({"x": cx - w / 2, "y": cy - h / 2,
@@ -427,6 +427,16 @@ def photo_layout(n, framed, area_w, area_h, custom=None):
     return out
 
 
+def draw_order(custom, n=0):
+    """Indices of the photos in drawing order: by z (higher = in front), ties by position; default = slot order."""
+    if not isinstance(custom, list):
+        return list(range(n))
+    def z(i):
+        v = custom[i].get("z", i) if isinstance(custom[i], dict) else i
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else i
+    return sorted(range(len(custom)), key=lambda i: (z(i), i))
+
+
 def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
     """The photos of a month in the rectangle (x, y, w, h), arranged by photo_layout.
 
@@ -434,7 +444,9 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
     high quality resampling (not by rotating the page), because PDF viewers draw rotated bitmaps with jagged lines. The
     rotated photo is embedded upright with white corners; the frame is big enough to hide them.
     Unframed: straight photos with rounded corners and a soft shadow."""
-    for path, b in zip(paths, photo_layout(len(paths), framed, w / MM, h / MM, custom)):
+    boxes = photo_layout(len(paths), framed, w / MM, h / MM, custom)
+    order = draw_order(custom, len(paths)) if len(boxes) == len(paths) and _custom_boxes(len(paths), framed, custom) else range(len(paths))
+    for path, b in ((paths[i], boxes[i]) for i in order):
         pw, ph, side, top, bot = b["pw"] * MM, b["ph"] * MM, b["side"] * MM, b["top"] * MM, b["bot"] * MM
         fw, fh, rot = b["w"] * MM, b["h"] * MM, b["rot"]
         dy = -fh / 2 + bot + ph / 2                  # photo centre relative to the frame centre

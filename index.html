@@ -8,26 +8,36 @@
 </head>
 <body>
 <aside id="side">
-  <h1>Kita Kalender Generator <button id="info" title="Über dieses Programm">ⓘ Info</button></h1>
+  <h1>Kita Kalender Generator <button id="info" title="Über dieses Programm" aria-label="Info">ⓘ</button></h1>
   <nav id="nav"></nav>
+  <div id="pager">
+    <button id="prev" title="Vorherige Seite">◀</button>
+    <select id="page" aria-label="Seite"></select>
+    <button id="next" title="Nächste Seite">▶</button>
+  </div>
   <section id="panel"></section>
-  <footer><span id="status">Wird gestartet …</span></footer>
+  <footer>
+    <button id="download" class="primary">PDF herunterladen</button>
+    <span id="status">Wird gestartet …</span>
+  </footer>
 </aside>
 <div id="resizer" title="Ziehen, um die Breite zu ändern"></div>
 <main>
-  <div class="bar">
-    <button id="prev" title="Vorherige Seite">◀</button>
-    <select id="page"></select>
-    <button id="next" title="Nächste Seite">▶</button>
-    <span class="grow"></span>
-    <button id="download" class="primary">PDF herunterladen</button>
-  </div>
-  <div class="tabs" role="tablist"><button id="tab-pdf" class="on" role="tab">PDF-Vorschau</button><button id="tab-layout" role="tab" title="Position, Größe und Drehung der Fotos auf der Seite">Foto-Layout</button></div>
   <div id="stage">
-    <iframe id="preview" title="Seitenvorschau"></iframe>
-    <iframe id="preview-back" title="" tabindex="-1" aria-hidden="true" style="visibility:hidden"></iframe>
-    <div id="layout" hidden></div>
+    <div id="sheet">
+      <canvas id="view" aria-label="Seitenvorschau"></canvas>
+      <svg id="overlay" aria-label="Fotos auf der Seite"></svg>
+    </div>
     <div id="loading" role="status"><div class="spinner"></div><p id="loading-text">Wird gestartet …</p></div>
+  </div>
+  <div id="lay-tools" hidden>
+    <label>Größe <input id="lay-size" type="range" min="30" max="200" step="1"> <span id="lay-size-v"></span></label>
+    <label>Drehung <input id="lay-rot" type="range" min="-45" max="45" step="0.5"> <span id="lay-rot-v"></span></label>
+    <label><input id="lay-portrait" type="checkbox"> Hochformat</label>
+    <span class="group">Ebene <button id="lay-back" title="Eine Ebene nach hinten">▼ hinter</button><button id="lay-front" title="Eine Ebene nach vorn">▲ vor</button></span>
+    <span class="grow"></span>
+    <label><input id="lay-final" type="checkbox"> Fertige Seite zeigen</label>
+    <select id="lay-arrange" aria-label="Anordnung"></select>
   </div>
 </main>
 <script type="module" src="src/app.js"></script>

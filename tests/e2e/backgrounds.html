@@ -13,11 +13,11 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   const season = doc().querySelector(".seasons [data-season=summer]");
   season.click();
   await until(() => doc().getElementById("page").value === "07", "preview jumps to a summer month");
-  const first = await until(() => doc().getElementById("preview").src, "preview");
+  const first = await until(() => doc().getElementById("view").dataset.n, "preview");
   const sky = await until(() => doc().querySelector('input[data-k="sky"]'), "sky input");
   sky.value = "#ff0000"; fire(sky);
   await until(() => sc().seasons.summer.sky === "#ff0000", "sky saved");
-  await until(() => doc().getElementById("preview").src !== first, "preview changed");
+  await until(() => doc().getElementById("view").dataset.n !== first, "preview changed");
   doc().getElementById("reroll").click();
   await until(() => Number.isInteger(sc().seasons.summer.seed), "seed rerolled");
   const clouds = doc().querySelector('input[data-k="clouds"]');
@@ -36,7 +36,7 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   const img = await new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: 600, height: 400 }); const x = c.getContext("2d"); x.fillStyle = "#ff00ff"; x.fillRect(0, 0, 600, 400); c.toBlob(b => r(new File([b], "bg.png", { type: "image/png" }))); });
   doc().querySelector(".seasons [data-season=summer]").click();
   await until(() => doc().getElementById("bg-file"), "upload control");
-  const before = doc().getElementById("preview").src;
+  const before = doc().getElementById("view").dataset.n;
   const dt = new (win().DataTransfer)(); dt.items.add(img);
   const input = doc().getElementById("bg-file"); input.files = dt.files; fire(input, "change");
   await until(() => sc().seasons.summer.image === "bg_summer", "background image set");
@@ -45,7 +45,7 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   if (/ersetzen/.test(doc().getElementById("season-fields").textContent)) throw new Error("'Bild ersetzen' should be gone");
   doc().getElementById("crop-rotate-cw").click();
   await until(() => sc().seasons.summer.crop?.rotate === 90, "rotation stored with the season");
-  await until(() => doc().getElementById("preview").src !== before, "preview changed", 60000);
+  await until(() => doc().getElementById("view").dataset.n !== before, "preview changed", 60000);
   if (doc().getElementById("reroll")) throw new Error("the generator controls should be hidden while an image is used");
   doc().getElementById("bg-remove").click();
   await until(() => sc().seasons.summer.image === undefined && doc().getElementById("reroll"), "image removed, generator back");

@@ -1,7 +1,8 @@
 // Crop panel for one placed photo: pan (drag / arrows), zoom (wheel / + -), rotate, reset, disable, note.
 import { cropBox, cropDpi } from "./crop_math.js";
-import { FRAMES, photoWidthMm } from "./sync.js";
+import { photoWidthMm } from "./sync.js";
 import { getPhoto } from "../store.js";
+import { photoAspect, layoutItem } from "./layout.js";
 
 const W = 340;
 
@@ -9,8 +10,8 @@ const W = 340;
 export async function mountCrop(box, { project, id, page, update, target, simple = false }) {
   const minDpi = project.print?.min_dpi ?? 150;
   const photo = target || project.photos[id];
-  const frame = page === "cover" ? FRAMES.cover : FRAMES.month;
-  const H = Math.round(W / frame.aspect);
+  const aspect = photoAspect(project, page, id);
+  const H = Math.round(W / aspect);
   const bitmap = await createImageBitmap(await getPhoto(id));  // before touching the DOM so the buttons never exist without handlers
   box.innerHTML = `<canvas id="crop-canvas" width="${W}" height="${H}"></canvas>
     <div class="crop-bar">
@@ -30,7 +31,7 @@ export async function mountCrop(box, { project, id, page, update, target, simple
 
   function draw() {
     const { rotate, zoom, ox, oy } = get();
-    const b = cropBox(bitmap.width, bitmap.height, frame.aspect, zoom, ox, oy, rotate);
+    const b = cropBox(bitmap.width, bitmap.height, aspect, zoom, ox, oy, rotate);
     const s = W / (b.right - b.left);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
@@ -38,7 +39,7 @@ export async function mountCrop(box, { project, id, page, update, target, simple
     ctx.rotate((rotate * Math.PI) / 180);
     ctx.drawImage(bitmap, (-bitmap.width / 2) * s, (-bitmap.height / 2) * s, bitmap.width * s, bitmap.height * s);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const low = cropDpi(b, photoWidthMm(project, page)) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
+    const low = cropDpi(b, layoutItem(project, page, id)?.pw ?? photoWidthMm(project, page)) < minDpi;  // measured on the stored copy: that is what the PDF is rendered from
     box.querySelector("#crop-low").hidden = !low;
     canvas.style.outline = low ? "3px solid #d1353a" : "3px solid #e6c200";
     if (!simple) box.querySelector("#crop-disable").textContent = c().disabled ? "Verwenden" : "Auslassen";
@@ -47,7 +48,7 @@ export async function mountCrop(box, { project, id, page, update, target, simple
 
   const pan = (dx, dy) => {  // dx, dy in canvas pixels: dragging moves the image, so the window moves the other way
     const { rotate, zoom, ox, oy } = get();
-    const b = cropBox(bitmap.width, bitmap.height, frame.aspect, zoom, ox, oy, rotate);
+    const b = cropBox(bitmap.width, bitmap.height, aspect, zoom, ox, oy, rotate);
     const s = W / (b.right - b.left), vw = b.right - b.left, vh = b.bottom - b.top;
     const clamp = v => Math.max(-1, Math.min(1, v));
     set({ offset_x: b.rw - vw > 0 ? clamp(ox - (dx / s) * 2 / (b.rw - vw)) : 0, offset_y: b.rh - vh > 0 ? clamp(oy - (dy / s) * 2 / (b.rh - vh)) : 0 });

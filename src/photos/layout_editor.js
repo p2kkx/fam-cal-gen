@@ -1,68 +1,91 @@
-// "Foto-Layout" tab: drag the photos of a month page to a new place, change size and tilt.
+// Photo editor on top of the page picture: move, scale, rotate, portrait/landscape, layer order, arrangement.
+// Coordinates: items are {cx, cy, pw, rot, portrait?, z} in mm from the bottom left of the artwork half (297 x 210), like render_core.py.
 import { state, update } from "../app.js";
 import { getPhoto } from "../store.js";
-import { autoLayout, frameSize, AREA } from "./layout.js";
+import { geom } from "../viewer.js";
+import { autoLayout, frameSize, shownIds, AREA } from "./layout.js";
+import { cropBox } from "./crop_math.js";
 
 const NS = "http://www.w3.org/2000/svg";
-const PAD = 12, MARGIN = 10, BIND = 20, STRIPE = 7, ROT_ARM = 9;  // mm: space around the page, side margin, binding clearance, season stripe, rotation handle distance
+const $ = id => document.getElementById(id);
+const MARGIN = 10, BIND = 20, STRIPE = 7, ROT_ARM = 9, OVERHANG = 15;  // mm: side margin, binding clearance, season stripe, rotation handle, how far a frame may stick out
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const thumbs = new Map();  // photo id -> object URL
-async function thumb(id) {
-  if (!thumbs.has(id)) { const b = await getPhoto(id); thumbs.set(id, b ? URL.createObjectURL(b) : ""); }
-  return thumbs.get(id);
+const PAGE_H = 420;
+
+let selected = 0, lastPage = null, seq = 0;
+let ctx = null;  // {page, ids, framed, cur, custom} of the page being edited
+
+// --- thumbnails with the photo's own crop, so the editor shows what the PDF will print
+const thumbs = new Map();
+async function cropThumb(id, crop, aspect) {
+  const key = `${id}|${JSON.stringify(crop || {})}|${aspect}`;
+  if (thumbs.has(key)) return thumbs.get(key);
+  const bmp = await createImageBitmap(await getPhoto(id)), c = crop || {}, rotate = c.rotate || 0;
+  const box = cropBox(bmp.width, bmp.height, aspect, c.zoom || 1, c.offset_x || 0, c.offset_y || 0, rotate);
+  const outW = aspect >= 1 ? 500 : Math.round(500 * aspect), outH = Math.round(outW / aspect), k = outW / (box.right - box.left);
+  const cv = Object.assign(document.createElement("canvas"), { width: outW, height: outH }), g = cv.getContext("2d");
+  g.translate(-box.left * k, -box.top * k);
+  g.translate(box.rw * k / 2, box.rh * k / 2);
+  g.rotate(rotate * Math.PI / 180);
+  g.drawImage(bmp, -bmp.width * k / 2, -bmp.height * k / 2, bmp.width * k, bmp.height * k);
+  bmp.close();
+  const url = URL.createObjectURL(await new Promise(r => cv.toBlob(r, "image/jpeg", 0.8)));  // shortcut: old crops stay cached until reload
+  thumbs.set(key, url);
+  return url;
 }
 
-/** Photo ids shown on a month page, in print order (empty slots are skipped, like the renderer does). */
-const shownIds = (p, page) => (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 8);
+const norm = cur => { [...cur.keys()].sort((a, b) => (cur[a].z ?? a) - (cur[b].z ?? b) || a - b).forEach((i, rank) => { cur[i].z = rank; }); return cur; };
 
-let selected = 0;
+/** Is the photo editor on top of the page right now (month page with photos, bare page shown)? */
+export const editorActive = () => state.page !== "cover" && !state.final && shownIds(state.project, state.page).length > 0;
 
-export async function renderLayoutEditor(box) {
-  const p = state.project, page = state.page;
-  const ids = page === "cover" ? [] : shownIds(p, page);
-  if (!ids.length) {
-    box.innerHTML = `<p class="hint">${page === "cover" ? "Das Titelbild hat kein Foto-Layout." : "Für diesen Monat sind keine Fotos platziert. Lege zuerst Fotos im Bereich „Fotos“ ab."}</p>`;
-    return;
-  }
+export async function renderOverlay() {
+  const my = ++seq, svg = $("overlay"), tools = $("lay-tools"), p = state.project, page = state.page;
+  const ids = shownIds(p, page);
+  tools.hidden = ids.length === 0;
+  $("lay-final").checked = !!state.final;
+  const view = $("view");
+  const active = ids.length > 0 && !state.final && view.dataset.mode === "bare";
+  if (page !== lastPage) { selected = 0; lastPage = page; }
+  if (!active) { svg.replaceChildren(); ctx = null; for (const id of ["lay-size", "lay-rot", "lay-portrait", "lay-back", "lay-front"]) $(id).disabled = true; fillArrange(ids.length ? "" : null); return; }
+  for (const id of ["lay-size", "lay-rot", "lay-portrait", "lay-back", "lay-front"]) $(id).disabled = false;
+
   const framed = p.photo_frame !== false;
   const custom = p.layouts?.[page]?.length === ids.length;
-  const layout = custom ? p.layouts[page] : autoLayout(ids.length, framed);
+  const cur = norm((custom ? p.layouts[page] : autoLayout(ids.length, framed)).map(b => ({ ...b })));
   selected = Math.min(selected, ids.length - 1);
-  const urls = await Promise.all(ids.map(thumb));
+  const urls = await Promise.all(ids.map((id, i) => cropThumb(id, p.photos[id].crop, cur[i].portrait ? 2 / 3 : 3 / 2)));
+  if (my !== seq) return;  // a newer render replaced this one
+  ctx = { page, ids, framed, cur, custom };
 
-  const others = Object.keys(p.layouts || {}).filter(m => m !== page).sort();
-  box.innerHTML = `<svg viewBox="${-PAD} ${-PAD} ${AREA.w + 2 * PAD} ${AREA.h + 2 * PAD}" role="img" aria-label="Seitenhälfte mit den Fotos"></svg>
-    <div class="tools">
-      <label>Größe <input id="lay-size" type="range" min="30" max="200" step="1"> <span id="lay-size-v"></span></label>
-      <label>Drehung <input id="lay-rot" type="range" min="-45" max="45" step="0.5"> <span id="lay-rot-v"></span></label>
-      <button id="lay-auto" ${custom ? "" : "disabled"}>Automatisch anordnen</button>
-      <label>Layout übernehmen von <select id="lay-copy" ${others.length ? "" : "disabled"}><option value="">${others.length ? "Monat wählen …" : "(kein anderes Layout)"}</option>${others.map(m => `<option value="${m}">${MONTHS[Number(m) - 1]}</option>`).join("")}</select></label>
-    </div>
-    <p class="hint">${custom ? "Eigene Anordnung." : "Automatische Anordnung."} Foto ziehen = verschieben. Foto anklicken: orangene Ecke = Größe, Punkt oben = Drehung. Rot = Rand, der frei bleibt (Seite und Spiralbindung), grün = Jahreszeitenstreifen.</p>`;
-  const svg = box.querySelector("svg");
+  const b = geom.bleed;
+  svg.setAttribute("viewBox", `${-b} ${-b} ${AREA.w + 2 * b} ${PAGE_H + 2 * b}`);
+  svg.replaceChildren();
   const el = (n, a, parent = svg) => { const e = document.createElementNS(NS, n); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); parent.appendChild(e); return e; };
-  el("rect", { x: 0, y: 0, width: AREA.w, height: AREA.h, fill: "#cfe6f7" });
-  el("rect", { x: 0, y: 0, width: AREA.w, height: BIND, fill: "#e03131", opacity: 0.22 });                       // Wire-O binding
-  el("rect", { x: 0, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.22 });           // side margins
-  el("rect", { x: AREA.w - MARGIN, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.22 });
-  el("rect", { x: 0, y: AREA.h - STRIPE, width: AREA.w, height: STRIPE, fill: "#2f9e44", opacity: 0.3 });        // season stripe
-  el("rect", { x: MARGIN, y: BIND, width: AREA.w - 2 * MARGIN, height: AREA.h - BIND - STRIPE, fill: "none", stroke: "#c92a2a", "stroke-width": 0.5, "stroke-dasharray": "3 2" });
-  el("rect", { x: 0, y: 0, width: AREA.w, height: AREA.h, fill: "none", stroke: "#333", "stroke-width": 0.8 });   // page edge
+  const defs = el("defs", {});
+  const sh = el("filter", { id: "lay-shadow", x: "-10%", y: "-10%", width: "130%", height: "130%" }, defs);
+  el("feDropShadow", { dx: 1.2, dy: 1.5, stdDeviation: 1.2, "flood-color": "#000", "flood-opacity": 0.3 }, sh);
+  // guides: red = please keep free (binding, side margins), green = season stripe, dashed = safe area
+  el("rect", { x: 0, y: 0, width: AREA.w, height: BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
+  el("rect", { x: 0, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
+  el("rect", { x: AREA.w - MARGIN, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
+  el("rect", { x: 0, y: AREA.h - STRIPE, width: AREA.w, height: STRIPE, fill: "#2f9e44", opacity: 0.2, "pointer-events": "none" });
+  el("rect", { x: MARGIN, y: BIND, width: AREA.w - 2 * MARGIN, height: AREA.h - BIND - STRIPE, fill: "none", stroke: "#c92a2a", "stroke-width": 0.4, "stroke-dasharray": "3 2", "pointer-events": "none" });
+  el("rect", { x: 0, y: 0, width: AREA.w, height: PAGE_H, fill: "none", stroke: "#e03131", "stroke-width": 0.4, "pointer-events": "none" });  // trim edge
 
-  const g = layout.map((b, i) => { const grp = el("g", { class: "photo" + (i === selected ? " sel" : "") }); return grp; });
-  const cur = layout.map(b => ({ ...b }));
-  const parts = [];
+  const groups = [], parts = [];
   const draw = i => {
-    const c = cur[i], f = frameSize(c.pw, framed), { frame, img, hs, hr, stem } = parts[i];
+    const c = cur[i], f = frameSize(c.pw, framed, c.portrait), { frame, img, hs, hr, stem } = parts[i], ph = c.portrait ? c.pw * 1.5 : c.pw / 1.5;
     frame.setAttribute("x", -f.w / 2); frame.setAttribute("y", -f.h / 2); frame.setAttribute("width", f.w); frame.setAttribute("height", f.h);
-    img.setAttribute("x", -c.pw / 2); img.setAttribute("y", -f.h / 2 + f.top); img.setAttribute("width", c.pw); img.setAttribute("height", c.pw / 1.5);
+    img.setAttribute("x", -c.pw / 2); img.setAttribute("y", -f.h / 2 + f.top); img.setAttribute("width", c.pw); img.setAttribute("height", ph);
     hs.setAttribute("x", f.w / 2 - 3); hs.setAttribute("y", f.h / 2 - 3);
     hr.setAttribute("cy", -f.h / 2 - ROT_ARM); stem.setAttribute("y1", -f.h / 2); stem.setAttribute("y2", -f.h / 2 - ROT_ARM);
-    g[i].setAttribute("transform", `translate(${c.cx} ${AREA.h - c.cy}) rotate(${-c.rot})`);
+    groups[i].setAttribute("transform", `translate(${c.cx} ${AREA.h - c.cy}) rotate(${-c.rot})`);
   };
-  cur.forEach((b, i) => {
-    const grp = g[i];
-    const frame = el("rect", { class: "frame", fill: "#fff", rx: 1 }, grp);
+  const order = [...cur.keys()].sort((a, b) => cur[a].z - cur[b].z);  // back to front
+  for (const i of order) {
+    const grp = el("g", { class: "photo" + (i === selected ? " sel" : ""), "data-i": i }); groups[i] = grp;
+    const frame = el("rect", { class: "frame", fill: "#fff", rx: 1, filter: framed ? "url(#lay-shadow)" : "none" }, grp);
     const img = el("image", { href: urls[i], preserveAspectRatio: "xMidYMid slice" }, grp);
     const stem = el("line", { class: "handle", x1: 0, x2: 0, stroke: "#e8590c", "stroke-width": 0.5 }, grp);
     const hr = el("circle", { class: "handle rot", cx: 0, r: 3, fill: "#fff", stroke: "#e8590c", "stroke-width": 0.8 }, grp);
@@ -72,33 +95,15 @@ export async function renderLayoutEditor(box) {
     grp.addEventListener("pointerdown", e => start(e, i, grp, "move"));
     hs.addEventListener("pointerdown", e => { e.stopPropagation(); start(e, i, hs, "scale"); });
     hr.addEventListener("pointerdown", e => { e.stopPropagation(); start(e, i, hr, "rotate"); });
-  });
-  const size = box.querySelector("#lay-size"), rot = box.querySelector("#lay-rot");
-  const label = () => { const b = cur[selected]; box.querySelector("#lay-size-v").textContent = Math.round(b.pw) + " mm"; box.querySelector("#lay-rot-v").textContent = Math.round(b.rot * 2) / 2 + "°"; size.value = b.pw; rot.value = b.rot; };
-  label();
-
-  const save = () => update(pr => { (pr.layouts ||= {})[page] = cur.map(b => ({ cx: +b.cx.toFixed(2), cy: +b.cy.toFixed(2), pw: +b.pw.toFixed(2), rot: +b.rot.toFixed(2) })); });
-  size.oninput = () => { cur[selected].pw = Number(size.value); clampInside(selected); draw(selected); label(); };
-  rot.oninput = () => { cur[selected].rot = Number(rot.value); draw(selected); label(); };
-  size.onchange = () => { size.oninput(); save(); };
-  rot.onchange = () => { rot.oninput(); save(); };
-  box.querySelector("#lay-auto").onclick = () => update(pr => { delete pr.layouts?.[page]; if (pr.layouts && !Object.keys(pr.layouts).length) delete pr.layouts; });
-  box.querySelector("#lay-copy").onchange = e => {
-    const from = p.layouts[e.target.value], auto = autoLayout(ids.length, framed);
-    update(pr => { (pr.layouts ||= {})[page] = ids.map((_, i) => ({ ...(from[i] || auto[i]) })); });  // fewer photos: first ones; more photos: the rest stay automatic
-  };
-
-  function clampInside(i) {
-    const c = cur[i], f = frameSize(c.pw, framed);
-    c.cx = Math.min(AREA.w - MARGIN - f.w / 2, Math.max(MARGIN + f.w / 2, c.cx));
-    c.cy = Math.min(AREA.h - BIND - f.h / 2, Math.max(STRIPE + f.h / 2, c.cy));  // stay inside the printable band
   }
+  ctx.draw = draw; ctx.svg = svg; ctx.groups = groups;
+  label();
+  fillArrange(custom ? "custom" : "auto");
 
   function start(e, i, target, mode) {
     e.preventDefault();
     selected = i;
-    g.forEach((x, j) => x.classList.toggle("sel", j === i));
-    g[i].parentNode.appendChild(g[i]);  // on top while dragging
+    groups.forEach((x, j) => x.classList.toggle("sel", j === i));
     label();
     const pt = ev => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: AREA.h - q.y }; };
     const from = pt(e), orig = { ...cur[i] };
@@ -114,4 +119,62 @@ export async function renderLayoutEditor(box) {
     };
     target.onpointerup = () => { target.onpointermove = target.onpointerup = null; if (moved) save(); };
   }
+}
+
+/** A frame may stick out OVERHANG mm over the page edges (into the bleed, it is trimmed there). */
+function clampInside(i) {
+  const c = ctx.cur[i], f = frameSize(c.pw, ctx.framed, c.portrait);
+  c.cx = Math.min(AREA.w + OVERHANG - f.w / 2, Math.max(-OVERHANG + f.w / 2, c.cx));
+  c.cy = Math.min(AREA.h + OVERHANG - f.h / 2, Math.max(-5 + f.h / 2, c.cy));
+}
+
+function label() {
+  if (!ctx) return;
+  const b = ctx.cur[selected];
+  $("lay-size").value = b.pw; $("lay-rot").value = b.rot; $("lay-portrait").checked = !!b.portrait;
+  $("lay-size-v").textContent = Math.round(b.pw) + " mm"; $("lay-rot-v").textContent = Math.round(b.rot * 2) / 2 + "°";
+}
+
+function save() {
+  const { page, cur } = ctx;
+  update(pr => { (pr.layouts ||= {})[page] = norm(cur).map(b => ({ cx: +b.cx.toFixed(2), cy: +b.cy.toFixed(2), pw: +b.pw.toFixed(2), rot: +b.rot.toFixed(2), ...(b.portrait ? { portrait: true } : {}), z: b.z })); });
+}
+
+/** Options: current state label, "Automatisch anordnen", then the months that have their own layout. */
+function fillArrange(mode) {
+  const sel = $("lay-arrange"), p = state.project;
+  sel.replaceChildren();
+  sel.disabled = mode === null;
+  if (mode === null) return;
+  sel.add(new Option(mode === "custom" ? "Anordnung: eigene" : mode === "auto" ? "Anordnung: automatisch" : "Anordnung", ""));
+  sel.add(new Option("Automatisch anordnen", "auto"));
+  const others = Object.keys(p.layouts || {}).filter(m => m !== state.page).sort();
+  if (others.length) {
+    const g = document.createElement("optgroup"); g.label = "Layout übernehmen von";
+    for (const m of others) g.append(new Option(MONTHS[Number(m) - 1], m));
+    sel.add(g);
+  }
+  sel.value = "";
+}
+
+export function initLayoutTools() {
+  const size = $("lay-size"), rot = $("lay-rot");
+  size.oninput = () => { if (!ctx) return; ctx.cur[selected].pw = Number(size.value); clampInside(selected); ctx.draw(selected); label(); };
+  rot.oninput = () => { if (!ctx) return; ctx.cur[selected].rot = Number(rot.value); ctx.draw(selected); label(); };
+  size.onchange = () => { if (ctx) { size.oninput(); save(); } };
+  rot.onchange = () => { if (ctx) { rot.oninput(); save(); } };
+  $("lay-portrait").onchange = e => { if (!ctx) return; ctx.cur[selected].portrait = e.target.checked; clampInside(selected); save(); };
+  const layer = d => { if (!ctx) return; const o = [...ctx.cur.keys()].sort((a, b) => ctx.cur[a].z - ctx.cur[b].z), r = o.indexOf(selected), t = r + d; if (t < 0 || t >= o.length) return; [ctx.cur[selected].z, ctx.cur[o[t]].z] = [ctx.cur[o[t]].z, ctx.cur[selected].z]; save(); };
+  $("lay-front").onclick = () => layer(1);
+  $("lay-back").onclick = () => layer(-1);
+  $("lay-final").onchange = e => { state.final = e.target.checked; renderOverlay(); window.calGen.requestPreview(true); };
+  $("lay-arrange").onchange = e => {
+    const v = e.target.value, page = state.page, p = state.project;
+    if (!v) return;
+    if (v === "auto") update(pr => { delete pr.layouts?.[page]; if (pr.layouts && !Object.keys(pr.layouts).length) delete pr.layouts; });
+    else {
+      const from = p.layouts[v], n = shownIds(p, page).length, auto = autoLayout(n, p.photo_frame !== false);  // fewer photos: the first ones; more: the rest stay automatic
+      update(pr => { (pr.layouts ||= {})[page] = Array.from({ length: n }, (_, i) => ({ ...(from[i] || auto[i]) })); });
+    }
+  };
 }
