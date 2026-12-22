@@ -4,7 +4,7 @@ Browser version of [cal-gen](../cal-gen): a Kita wall calendar (A3, Wire-O, prin
 completely in the browser. No server, no accounts. Photos and data never leave the device.
 
 - Edit project name and year, holidays per German state (fetched from openholidaysapi.org, each one switchable),
-  Kita closing days, photos with crop (tray + four slots per month + cover), season backgrounds and print settings.
+  Kita closing days, photos with crop (tray + up to eight slots per month + cover, hand-placed photo layout tab), season backgrounds and print settings.
 - Autosave in the browser (IndexedDB); download a ZIP backup (with or without photos) and restore it.
 - The PDF is rendered by `render_core.py` (reportlab + Pillow) running in Pyodide inside a Web Worker.
 
