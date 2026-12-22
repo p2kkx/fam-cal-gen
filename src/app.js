@@ -8,6 +8,7 @@ import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
 import { backupSection, exportZip, importZip, wipe } from "./backup.js";
 import { unzipBlob } from "./render.js";
+import { renderLayoutEditor } from "./photos/layout_editor.js";
 import { ensureHolidays } from "./holidays_sync.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
@@ -18,7 +19,15 @@ const PAGE_LABEL = ["Titelseite", "Januar", "Februar", "März", "April", "Mai", 
 const $ = id => document.getElementById(id);
 
 export const state = { project: null, page: "cover", sections: [] };
-let previewTimer = null;
+let previewTimer = null, tab = "pdf";
+
+/** Switch between the PDF preview and the photo layout editor. */
+function showTab(t) {
+  tab = t;
+  $("tab-pdf").classList.toggle("on", t === "pdf"); $("tab-layout").classList.toggle("on", t === "layout");
+  $("layout").hidden = t !== "layout";
+  if (t === "layout") renderLayoutEditor($("layout"));
+}
 
 /** Spinner over the preview while something loads (Python start, rendering). */
 export function setLoading(on, text = "", error = false) {
@@ -34,6 +43,7 @@ export const renderProject = () => ({ ...state.project, year: resolveYear(state.
 /** Change the project, autosave it and refresh the preview. */
 export function update(fn) {
   fn(state.project);
+  if (tab === "layout") renderLayoutEditor($("layout"));
   saveProject(state.project);
   refreshLabels();
   requestPreview();
@@ -54,7 +64,7 @@ function pageSignature(page) {
   return JSON.stringify({
     year: resolveYear(p.year), colors: p.colors, print: p.print, scenes: p.scenes, bg: backgroundVersion(), slots: p.slots[page],
     photos: Object.fromEntries(ids.map(id => [id, p.photos[id]])),
-    ...(month ? { holidays: p.holidays, closing_days: p.closing_days, photo_frame: p.photo_frame } : { name: p.name }),
+    ...(month ? { holidays: p.holidays, closing_days: p.closing_days, photo_frame: p.photo_frame, layout: p.layouts?.[page] } : { name: p.name }),
   });
 }
 
@@ -160,7 +170,8 @@ async function main() {
 
   const pick = $("page");
   PAGES.forEach((p, i) => pick.add(new Option(PAGE_LABEL[i], p)));
-  pick.onchange = () => { state.page = pick.value; if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(true); };
+  $("tab-pdf").onclick = () => showTab("pdf"); $("tab-layout").onclick = () => showTab("layout");
+  pick.onchange = () => { state.page = pick.value; if (tab === "layout") renderLayoutEditor($("layout")); if (state.sections.find(x => x.id === state.section)?.perPage) showSection(state.section); requestPreview(true); };
   $("prev").onclick = () => { pick.selectedIndex = Math.max(0, pick.selectedIndex - 1); pick.onchange(); };
   $("next").onclick = () => { pick.selectedIndex = Math.min(PAGES.length - 1, pick.selectedIndex + 1); pick.onchange(); };
   $("download").onclick = async () => {

@@ -93,3 +93,11 @@ test("photoWidthMm follows the number of photos and the frame switch", async () 
   assert.equal(photoWidthMm(mk(8, false), "03"), 63.8);
   assert.equal(photoWidthMm(mk(1, true), "cover"), 303);
 });
+
+test("validateProject: hand-placed layouts", () => {
+  const ok = base(); ok.layouts = { "03": [{ cx: 80, cy: 100, pw: 90, rot: 3 }] };
+  assert.doesNotThrow(() => validateProject(ok));
+  for (const bad of [{ "13": [{ cx: 1, cy: 1, pw: 90, rot: 0 }] }, { "03": [] }, { "03": [{ cx: 1, cy: 1, pw: 5, rot: 0 }] }, { "03": [{ cx: "a", cy: 1, pw: 90, rot: 0 }] }, { "03": [{ cx: 1, cy: 1, pw: 90, rot: 90 }] }]) {
+    const p = base(); p.layouts = bad; assert.throws(() => validateProject(p), /Sicherungsdatei/);
+  }
+});

@@ -74,6 +74,13 @@ export function validateProject(p) {
   }
   if (p.print !== undefined) { check(isObj(p.print)); for (const [k, v] of Object.entries(p.print)) check(["bleed_mm", "binding_mm", "jpeg_quality", "min_dpi"].includes(k) && num(v, 0, 1000)); }
   if (p.photo_frame !== undefined) check(typeof p.photo_frame === "boolean");
+  if (p.layouts !== undefined) {
+    check(isObj(p.layouts));
+    for (const [page, a] of Object.entries(p.layouts)) {
+      check(/^(0[1-9]|1[0-2])$/.test(page) && Array.isArray(a) && a.length >= 1 && a.length <= 8);
+      for (const b of a) check(isObj(b) && num(b.cx, -100, 400) && num(b.cy, -100, 300) && num(b.pw, 10, 400) && num(b.rot, -45, 45));
+    }
+  }
   if (p.state !== undefined) check(typeof p.state === "string" && /^DE-[A-Z]{2}$/.test(p.state));
   if (p.holiday_source !== undefined) check(isObj(p.holiday_source) && int(p.holiday_source.year, 1900, 2200) && /^DE-[A-Z]{2}$/.test(p.holiday_source.state));
 }

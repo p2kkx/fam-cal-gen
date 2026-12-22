@@ -49,6 +49,33 @@ class Layout(unittest.TestCase):
                 self.assertAlmostEqual(table[mode][str(n)], render_core.photo_layout(n, framed, AREA_W, AREA_H)[0]["pw"], delta=0.1, msg=f"{mode} {n}")
 
 
+class CustomLayout(unittest.TestCase):
+    CUSTOM = [{"cx": 80, "cy": 100, "pw": 90, "rot": 3}, {"cx": 200, "cy": 90, "pw": 110, "rot": -4}]
+
+    def test_custom_positions_replace_the_automatic_layout(self):
+        boxes = render_core.photo_layout(2, True, AREA_W, AREA_H, self.CUSTOM)
+        self.assertEqual(len(boxes), 2)
+        for b, c in zip(boxes, self.CUSTOM):
+            self.assertAlmostEqual(b["x"] + b["w"] / 2, c["cx"])
+            self.assertAlmostEqual(b["y"] + b["h"] / 2, c["cy"])
+            self.assertAlmostEqual(b["pw"], c["pw"])
+            self.assertAlmostEqual(b["pw"] / b["ph"], 1.5)
+            self.assertEqual(b["rot"], c["rot"])
+            self.assertGreater(b["w"], b["pw"])  # the white frame is added around the photo
+
+    def test_unframed_custom_boxes_are_the_photos_themselves(self):
+        b = render_core.photo_layout(2, False, AREA_W, AREA_H, self.CUSTOM)[0]
+        self.assertAlmostEqual(b["w"], 90)
+        self.assertEqual(b["rot"], 3)  # the tilt is kept, the photo is rotated as a whole
+
+    def test_a_custom_layout_for_another_photo_count_is_ignored(self):
+        self.assertEqual(render_core.photo_layout(3, True, AREA_W, AREA_H, self.CUSTOM), render_core.photo_layout(3, True, AREA_W, AREA_H))
+
+    def test_garbage_values_do_not_crash_the_layout(self):
+        bad = [{"cx": "x", "cy": None, "pw": -5, "rot": 999}, {"cx": 1}]
+        self.assertEqual(render_core.photo_layout(2, True, AREA_W, AREA_H, bad), render_core.photo_layout(2, True, AREA_W, AREA_H))
+
+
 class Render(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -75,6 +102,19 @@ class Render(unittest.TestCase):
     def test_more_photos_change_the_page_and_frames_change_the_look(self):
         self.assertNotEqual(raster(self.render(7, True), 1), raster(self.render(8, True), 1))
         self.assertNotEqual(raster(self.render(5, True), 1), raster(self.render(5, False), 1))
+
+    def test_custom_layout_changes_the_page_and_only_for_its_month(self):
+        def render(layouts, page="03"):
+            project = default_project()
+            project["layouts"] = layouts
+            root = tempfile.mkdtemp()
+            os.makedirs(os.path.join(root, "03_maerz"))
+            for i in (1, 2):
+                os.link(os.path.join(self.root, "03_maerz", f"{i}_a.jpg"), os.path.join(root, "03_maerz", f"{i}_a.jpg"))
+            return write_tmp(render_core.render_pdf(project, [page], root))
+        custom = {"03": [{"cx": 80, "cy": 100, "pw": 90, "rot": 3}, {"cx": 200, "cy": 90, "pw": 110, "rot": -4}]}
+        self.assertNotEqual(raster(render({}), 1), raster(render(custom), 1))
+        self.assertEqual(raster(render({}, "05"), 1), raster(render(custom, "05"), 1))  # May has no layout of its own
 
     def test_nine_photos_in_a_folder_only_show_eight(self):
         self.assertEqual(len(render_core.images_in(self.root, "03_maerz", 8)), 8)

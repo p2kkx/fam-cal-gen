@@ -87,3 +87,14 @@ main { position: relative; }
 #slots.month { grid-template-columns: repeat(4, 1fr); }
 #slots.cover { grid-template-columns: 1fr; }
 #slots.month .slot { font-size: 16px; }
+
+.tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #ccc; background: #f4f4f4; }
+.tabs button { border: 0; background: none; padding: 8px 14px; cursor: pointer; border-bottom: 3px solid transparent; font: inherit; }
+.tabs button.on { border-bottom-color: #2a6db5; font-weight: 600; }
+#layout { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #eee; overflow: auto; }
+#layout[hidden] { display: none; }
+#layout svg { width: 100%; max-height: calc(100% - 90px); background: #cfe6f7; box-shadow: 0 1px 6px #0003; touch-action: none; user-select: none; }
+#layout .photo { cursor: grab; } #layout .photo.sel rect.frame { stroke: #e8590c; stroke-width: 0.8; }
+#layout .tools { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+#layout .tools label { display: flex; gap: 6px; align-items: center; }
+#layout .hint { color: #555; margin: 0; }

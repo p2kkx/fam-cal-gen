@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><title>layout</title><pre id="out">running</pre>
+<iframe id="app" style="width:1300px;height:900px" src="../../index.html?nofetch"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(100); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+const png = (w, h, color) => new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: w, height: h }); const x = c.getContext("2d"); x.fillStyle = color; x.fillRect(0, 0, w, h); c.toBlob(b => r(new File([b], color.slice(1) + ".png", { type: "image/png" }))); });
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const project = () => win().calGen.state.project;
+  doc().getElementById("page").value = "03"; doc().getElementById("page").dispatchEvent(new Event("change"));
+  // no photos: the tab explains what to do
+  doc().getElementById("tab-layout").click();
+  await until(() => /keine Fotos/.test(doc().getElementById("layout").textContent), "hint without photos");
+  doc().getElementById("tab-pdf").click();
+  if (!doc().getElementById("layout").hidden) throw new Error("layout should be hidden on the PDF tab");
+
+  // place 3 photos
+  [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Fotos").click();
+  await win().calGen.photos.addPhotos(await Promise.all([png(1200, 800, "#cc3333"), png(800, 1200, "#33cc33"), png(1600, 800, "#3333cc")]), "03");
+  await until(() => doc().querySelectorAll("#tray .photo").length === 3, "tray");
+  for (let i = 0; i < 3; i++) { const id = doc().querySelector("#tray .photo").dataset.id; win().calGen.update(p => { p.slots["03"][i] = id; }); await until(() => project().slots["03"][i] === id, "slot " + i); }
+
+  doc().getElementById("tab-layout").click();
+  await until(() => doc().querySelectorAll("#layout svg g.photo").length === 3, "3 photos in the editor");
+  if (!/Automatische/.test(doc().querySelector("#layout .hint").textContent)) throw new Error("should start automatic");
+  if (project().layouts) throw new Error("opening the editor must not store a layout");
+
+  // drag the first photo
+  const g = doc().querySelector("#layout svg g.photo"), svg = doc().querySelector("#layout svg");
+  const r = svg.getBoundingClientRect(), pt = (x, y) => ({ clientX: r.left + x / 297 * r.width, clientY: r.top + y / 210 * r.height });
+  const bb = g.getBoundingClientRect(), x0 = bb.left + bb.width / 2, y0 = bb.top + bb.height / 2;
+  const ev = (t, c) => new (win().PointerEvent)(t, { bubbles: true, pointerId: 1, ...c });
+  g.setPointerCapture = () => {};
+  g.dispatchEvent(ev("pointerdown", { clientX: x0, clientY: y0 }));
+  g.dispatchEvent(ev("pointermove", { clientX: x0 + 40, clientY: y0 + 20 }));
+  g.dispatchEvent(ev("pointerup", { clientX: x0 + 40, clientY: y0 + 20 }));
+  await until(() => project().layouts?.["03"]?.length === 3, "layout stored after the drag");
+  const moved = project().layouts["03"][0], auto = (await import("../../src/photos/layout.js")).autoLayout(3, true)[0];
+  if (!(moved.cx > auto.cx + 5 && moved.cy < auto.cy - 3)) throw new Error("photo did not move right/down: " + JSON.stringify([auto, moved]));
+  if (project().layouts["03"][1].cx !== (await import("../../src/photos/layout.js")).autoLayout(3, true)[1].cx) throw new Error("other photos should keep their automatic spot");
+
+  // size and rotation
+  const size = doc().getElementById("lay-size"); size.value = 70; size.dispatchEvent(new Event("change"));
+  await until(() => project().layouts["03"][0].pw === 70, "size stored");
+  const rot = doc().getElementById("lay-rot"); rot.value = 5; rot.dispatchEvent(new Event("change"));
+  await until(() => project().layouts["03"][0].rot === 5, "rotation stored");
+
+  // the preview PDF changes for this month only
+  doc().getElementById("tab-pdf").click();
+  await until(() => !win().calGen.previewPending(), "preview rendered");
+
+  // back to automatic
+  doc().getElementById("tab-layout").click();
+  await until(() => !doc().getElementById("lay-auto")?.disabled, "auto button enabled");
+  doc().getElementById("lay-auto").click();
+  await until(() => !project().layouts, "layout removed");
+  await until(() => /Automatische/.test(doc().querySelector("#layout .hint").textContent), "automatic again");
+  document.getElementById("out").textContent = "PASS layout";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

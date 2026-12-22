@@ -30,6 +30,7 @@ PHOTO_ASPECT = PHOTO_W / PHOTO_H
 COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED  # cover image incl. bleed
 COVER_ASPECT = COVER_W / COVER_H
 JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
+PHOTO_LAYOUTS = {}  # hand-placed photos per month (set by render_pdf)
 PHOTO_FRAME = True  # white frame around the month photos (set by render_pdf)
 PREVIEW = False  # fast, low resolution rendering for the editor preview (set by render_pdf)
 DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
@@ -371,12 +372,35 @@ TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5]  # degrees, counter-clockwis
 CLASSIC = [(0.27, 0.68, 2.0), (0.73, 0.69, -2.5), (0.27, 0.255, -1.5), (0.73, 0.245, 2.5)]  # 4 framed photos: centre fractions + tilt
 
 
-def photo_layout(n, framed, area_w, area_h):
+def _custom_boxes(n, framed, custom):
+    """Boxes from hand-placed photos [{cx, cy, pw, rot}] (mm from the bottom left of the artwork half; centre of the frame), or None when unusable."""
+    if not isinstance(custom, list) or len(custom) != n:
+        return None
+    out = []
+    for c in custom:
+        try:
+            cx, cy, pw, rot = float(c["cx"]), float(c["cy"]), float(c["pw"]), float(c.get("rot", 0))
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return None
+        if not (10 <= pw <= 400 and -45 <= rot <= 45):
+            return None
+        ph = pw / 1.5
+        side, top, bot = (4, 5.5, 10) if framed else (0, 0, 0)
+        w, h = pw + 2 * side, ph + top + bot
+        out.append({"x": cx - w / 2, "y": cy - h / 2,
+                    "w": w, "h": h, "pw": pw, "ph": ph, "side": side, "top": top, "bot": bot, "rot": rot})
+    return out
+
+
+def photo_layout(n, framed, area_w, area_h, custom=None):
     """Where n (1..8) photos of 3:2 go in an area_w x area_h mm artwork zone (origin bottom left).
 
     Returns one dict per photo: x, y, w, h = the frame (the photo itself when unframed) in mm, pw, ph = the photo,
     side, top, bot = frame borders, rot = tilt. Photos keep 7 mm from the bottom (season stripe) and 20 mm from the top
     (Wire-O binding); the arrangement is centred in that band. Four framed photos keep the classic 105 mm layout."""
+    boxes = _custom_boxes(n, framed, custom)
+    if boxes:
+        return boxes
     if framed and n == 4:
         pw = PHOTO_W / MM
         ph, side, top, bot = pw / 1.5, 4, 5.5, 10
@@ -403,14 +427,14 @@ def photo_layout(n, framed, area_w, area_h):
     return out
 
 
-def draw_photos(c, paths, x, y, w, h, framed=True):
+def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
     """The photos of a month in the rectangle (x, y, w, h), arranged by photo_layout.
 
     Framed: slightly tilted prints with a white border and a soft shadow. The tilt of the photo itself is applied with a
     high quality resampling (not by rotating the page), because PDF viewers draw rotated bitmaps with jagged lines. The
     rotated photo is embedded upright with white corners; the frame is big enough to hide them.
     Unframed: straight photos with rounded corners and a soft shadow."""
-    for path, b in zip(paths, photo_layout(len(paths), framed, w / MM, h / MM)):
+    for path, b in zip(paths, photo_layout(len(paths), framed, w / MM, h / MM, custom)):
         pw, ph, side, top, bot = b["pw"] * MM, b["ph"] * MM, b["side"] * MM, b["top"] * MM, b["bot"] * MM
         fw, fh, rot = b["w"] * MM, b["h"] * MM, b["rot"]
         dy = -fh / 2 + bot + ph / 2                  # photo centre relative to the frame centre
@@ -554,7 +578,7 @@ def draw_page(c, year, month, ev, art_dir, f_reg, f_bold):
     photos = images_in(art_dir, month_dir(month), 8)
     if photos:  # generated scene as backdrop, low ground so the trees stay rooted next to the photos
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season, gh=0.14)
-        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM), PHOTO_FRAME)  # 20 mm = the layout's own clearance
+        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"))  # 20 mm = the layout's own clearance
     else:  # no photos yet: generated illustration
         draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season)
     c.setFillColor(hexc(s_col))
@@ -693,7 +717,7 @@ def render_pdf(project, pages, img_root, preview=False):
     """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README).
 
     preview=True renders with small images and lower JPEG quality (several times faster, for the editor)."""
-    global IMG, BG_ROOT, PREVIEW, PHOTO_FRAME
+    global IMG, BG_ROOT, PREVIEW, PHOTO_FRAME, PHOTO_LAYOUTS
     IMG = project.get("img") or {"images": {}}
     BG_ROOT = os.path.join(img_root, "_bg")
     set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
@@ -701,6 +725,7 @@ def render_pdf(project, pages, img_root, preview=False):
     set_print(project.get("print"))
     PREVIEW = preview
     PHOTO_FRAME = project.get("photo_frame", True)
+    PHOTO_LAYOUTS = project.get("layouts") or {}
     if preview:
         global JPEG_QUALITY
         JPEG_QUALITY = 70
