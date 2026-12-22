@@ -26,7 +26,8 @@ function showTab(t) {
   tab = t;
   $("tab-pdf").classList.toggle("on", t === "pdf"); $("tab-layout").classList.toggle("on", t === "layout");
   $("layout").hidden = t !== "layout";
-  if (t === "layout") renderLayoutEditor($("layout"));
+  if (t === "layout") { if (!$("loading").classList.contains("error")) setLoading(false); renderLayoutEditor($("layout")); }
+  else { if (previewPending()) setLoading(true, "Seite wird erstellt …"); requestPreview(true); }
 }
 
 /** Spinner over the preview while something loads (Python start, rendering). */
@@ -100,7 +101,7 @@ export function requestPreview(immediate = false) {
       if (hit && hit.sig === sig) await present(hit.url);  // unchanged: no rendering
       else {
         clearTimeout(spinnerTimer);
-        spinnerTimer = setTimeout(() => setLoading(true, "Seite wird erstellt …"), 250);  // no blinking for quick renders
+        spinnerTimer = setTimeout(() => { if (tab === "pdf") setLoading(true, "Seite wird erstellt …"); }, 250);  // quiet while the layout editor is open  // no blinking for quick renders
         const blob = await render(renderProject(), [page], { files: await photoFiles(state.project, [page]), clearImg: true, preview: true });
         if (!blob) return;  // a newer request replaced this one
         renderCount++;

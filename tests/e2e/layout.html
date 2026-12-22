@@ -46,6 +46,35 @@ const png = (w, h, color) => new Promise(r => { const c = Object.assign(document
   const rot = doc().getElementById("lay-rot"); rot.value = 5; rot.dispatchEvent(new Event("change"));
   await until(() => project().layouts["03"][0].rot === 5, "rotation stored");
 
+  // handles: scale with the corner square, rotate with the circle
+  const sel = () => doc().querySelector("#layout g.photo.sel");
+  const centre = e => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  const drag = (el, to) => { const [x, y] = centre(el); el.setPointerCapture = () => {}; el.dispatchEvent(ev("pointerdown", { clientX: x, clientY: y })); el.dispatchEvent(ev("pointermove", { clientX: to[0], clientY: to[1] })); el.dispatchEvent(ev("pointerup", { clientX: to[0], clientY: to[1] })); };
+  const pw0 = project().layouts["03"][0].pw, c0 = centre(sel());
+  const hs = sel().querySelector(".handle.scale"), [hx, hy] = centre(hs);
+  drag(hs, [c0[0] + (hx - c0[0]) * 1.5, c0[1] + (hy - c0[1]) * 1.5]);
+  await until(() => project().layouts["03"][0].pw > pw0 * 1.3, "scaled up with the corner handle");
+  const hr = sel().querySelector(".handle.rot"), cc = centre(sel());
+  drag(hr, [cc[0] + 80, cc[1] - 80]);
+  await until(() => project().layouts["03"][0].rot < -20, "rotated with the top handle");
+
+  // no spinner while the layout editor is open, even when a render runs
+  if (!doc().getElementById("loading").hidden) throw new Error("spinner shown over the layout editor");
+
+  // reuse the layout in another month
+  doc().getElementById("page").value = "05"; doc().getElementById("page").dispatchEvent(new Event("change"));
+  [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Fotos").click();
+  await win().calGen.photos.addPhotos(await Promise.all([png(1200, 800, "#aa3333"), png(800, 1200, "#33aa33")]), "05");
+  await until(() => doc().querySelectorAll("#tray .photo").length === 2, "tray May");
+  for (let i = 0; i < 2; i++) { const id = doc().querySelector("#tray .photo").dataset.id; win().calGen.update(p => { p.slots["05"][i] = id; }); await until(() => project().slots["05"][i] === id, "slot may " + i); }
+  doc().getElementById("tab-layout").click(); doc().getElementById("tab-pdf").click(); doc().getElementById("tab-layout").click();
+  await until(() => doc().querySelector("#lay-copy option[value='03']"), "March offered as source");
+  const cp = doc().getElementById("lay-copy"); cp.value = "03"; cp.dispatchEvent(new Event("change"));
+  await until(() => project().layouts["05"]?.length === 2, "layout copied to May");
+  if (project().layouts["05"][0].pw !== project().layouts["03"][0].pw) throw new Error("copy should take the first photo's size");
+  doc().getElementById("page").value = "03"; doc().getElementById("page").dispatchEvent(new Event("change"));
+  await until(() => doc().querySelectorAll("#layout svg g.photo").length === 3, "back on March");
+
   // the preview PDF changes for this month only
   doc().getElementById("tab-pdf").click();
   await until(() => !win().calGen.previewPending(), "preview rendered");
@@ -54,7 +83,7 @@ const png = (w, h, color) => new Promise(r => { const c = Object.assign(document
   doc().getElementById("tab-layout").click();
   await until(() => !doc().getElementById("lay-auto")?.disabled, "auto button enabled");
   doc().getElementById("lay-auto").click();
-  await until(() => !project().layouts, "layout removed");
+  await until(() => !project().layouts?.["03"] && project().layouts?.["05"], "March layout removed, May kept");
   await until(() => /Automatische/.test(doc().querySelector("#layout .hint").textContent), "automatic again");
   document.getElementById("out").textContent = "PASS layout";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
