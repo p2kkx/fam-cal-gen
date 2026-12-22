@@ -1,7 +1,7 @@
 import { printOf } from "./editors/print.js";
 import { esc } from "./dom.js";
 
-export const REPO_URL = "";  // set when the repository exists
+export const REPO_URL = "https://github.com/p2kkx/kita-cal-gen";
 
 export function showInfo(project, openPrintSettings) {
   const p = printOf(project);
@@ -19,7 +19,7 @@ export function showInfo(project, openPrintSettings) {
       <tr><td>Endformat</td><td>297 × 420 mm (DIN A3, hoch)</td></tr>
       <tr><td>Beschnitt</td><td>${esc(p.bleed_mm)} mm → Datenformat ${297 + 2 * Number(p.bleed_mm)} × ${420 + 2 * Number(p.bleed_mm)} mm, mit Endformat-Box (TrimBox)</td></tr>
       <tr><td>Abstand zur Bindung</td><td>${esc(p.binding_mm)} mm oben</td></tr>
-      <tr><td>Fotos</td><td>105 × 70 mm, JPEG-Qualität ${esc(p.jpeg_quality)} %, Warnung unter ${esc(p.min_dpi)} dpi</td></tr>
+      <tr><td>Fotos</td><td>1 bis 8 pro Monat, Größe je nach Anzahl (bei 4 gerahmten Fotos 105 × 70 mm), JPEG-Qualität ${esc(p.jpeg_quality)} %, Warnung unter ${esc(p.min_dpi)} dpi</td></tr>
       <tr><td>Auflösung im PDF</td><td>Monatsfotos bis 1800 px, Titelbild bis 3500 px (aus der gespeicherten Arbeitskopie mit höchstens 3500 px)</td></tr>
     </table>
     <p><button id="info-print">Druckeinstellungen ändern</button></p>

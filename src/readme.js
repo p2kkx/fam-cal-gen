@@ -1,5 +1,5 @@
 // README.txt inside the backup ZIP: what the file is, how to restore it and where the app lives.
-export const APP_URL = "";  // set when the app has a fixed public address
+export const APP_URL = "https://p2kkx.github.io/kita-cal-gen/";
 
 /** Address of this app: the configured one, else the current page when it is hosted (not localhost / file), else "". */
 export function appUrl(configured, loc) {
