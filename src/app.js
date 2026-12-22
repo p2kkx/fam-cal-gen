@@ -23,10 +23,14 @@ const $ = id => document.getElementById(id);
 export const state = { project: null, page: "cover", sections: [], final: false };  // final: show the finished page with its photos instead of the photo editor
 let previewTimer = null;
 
-/** Spinner over the preview while something loads (Python start, rendering). */
-export function setLoading(on, text = "", error = false) {
+let starting = true;  // until Python is up: only the start steps may write the loading text
+
+/** Spinner over the preview while something loads (Python start, rendering); `step`: how far the start is, for the progress bar. */
+export function setLoading(on, text = "", error = false, step) {
   const el = $("loading");
   el.hidden = !on;
+  $("loading-bar").hidden = !starting || error;
+  if (step) $("loading-bar").value = step;
   el.classList.toggle("soft", on && !error && !!$("view").dataset.n);  // a page is already shown: only a small badge, the editor stays usable
   el.classList.toggle("error", error);
   if (text) $("loading-text").textContent = text;
@@ -80,7 +84,7 @@ export function requestPreview(immediate = false) {
       if (hit && hit.sig === sig) await show(hit.blob);  // unchanged: no rendering
       else {
         clearTimeout(spinnerTimer);
-        spinnerTimer = setTimeout(() => setLoading(true, "Seite wird erstellt …"), 250);  // no blinking for quick renders
+        spinnerTimer = setTimeout(() => { if (!starting) setLoading(true, "Seite wird erstellt …"); }, 250);  // no blinking for quick renders
         const blob = await render(renderProject(bare ? page : null), [page], { files: bare ? [] : await photoFiles(state.project, [page]), clearImg: true, preview: true });
         if (!blob) return;  // a newer request replaced this one
         renderCount++;
@@ -141,10 +145,10 @@ async function main() {
   flushOnLeave();
   onSaveError.handler = e => { $("status").textContent = "⚠ Automatisches Speichern fehlgeschlagen: " + e.message; };
   $("info").onclick = () => showInfo(state.project);
-  onStatus.handler = ({ text }) => {
-    if (!text) return;  // the worker's plain "ready" message
+  onStatus.handler = ({ type, text, step }) => {
+    if (type === "ready") { starting = false; setLoading(true, "Seite wird erstellt …"); return; }
     $("status").textContent = text;
-    setLoading(true, text, /fehlgeschlagen|konnte nicht/i.test(text));  // a failed start keeps the message and stops the spinner
+    setLoading(true, text, /fehlgeschlagen|konnte nicht/i.test(text), step);  // a failed start keeps the message and stops the spinner
   };
   state.project = await loadProject();
   registerSection(loadSection);
@@ -180,6 +184,12 @@ async function main() {
     };
     nav.append(b);
   }
+  const more = () => {  // arrows at the edges of the phone tab bar while there is something to swipe to
+    nav.classList.toggle("more-left", nav.scrollLeft > 1);
+    nav.classList.toggle("more-right", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
+  };
+  nav.onscroll = more;
+  new ResizeObserver(more).observe(nav);
   showSection(projectSection.id);
   refreshLabels();
   requestPreview(true);

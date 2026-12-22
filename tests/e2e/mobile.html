@@ -10,6 +10,11 @@ const frame = document.getElementById("app"), doc = () => frame.contentDocument,
   const tabs = [...doc().querySelectorAll("#nav button")];
   if (new Set(tabs.map(b => b.offsetTop)).size !== 1) throw new Error("tabs must be one row");
   if (!(top("nav") < top("panel") && top("panel") < top("pager") && top("pager") < top("view"))) throw new Error("order: tabs, panel, pager, preview");
+  const nav = el("nav"), arrow = side => win().getComputedStyle(nav, side).display !== "none";
+  if (!arrow("::after") || arrow("::before")) throw new Error("at the start only the right arrow shows");
+  nav.scrollLeft = nav.scrollWidth; await sleep(300);
+  if (arrow("::after") || !arrow("::before")) throw new Error("at the end only the left arrow shows");
+  nav.scrollLeft = 0; await sleep(300);
   for (const b of tabs) {
     b.click(); await sleep(300);
     if (doc().documentElement.scrollWidth > 390) throw new Error("page scrolls sideways on tab " + b.textContent);

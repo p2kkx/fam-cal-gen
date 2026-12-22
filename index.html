@@ -27,7 +27,7 @@
       <canvas id="view" aria-label="Seitenvorschau"></canvas>
       <svg id="overlay" aria-label="Fotos auf der Seite"></svg>
     </div>
-    <div id="loading" role="status"><div class="spinner"></div><p id="loading-text">Editor wird vorbereitet …</p></div>
+    <div id="loading" role="status"><div class="spinner"></div><progress id="loading-bar" max="5" value="0" aria-label="Ladefortschritt"></progress><p id="loading-text">Editor wird vorbereitet …</p></div>
   </div>
   <div id="lay-tools" hidden>
     <label>Größe <input id="lay-size" type="range" min="30" max="200" step="1"> <span id="lay-size-v"></span></label>
@@ -39,6 +39,12 @@
     <select id="lay-arrange" aria-label="Anordnung"></select>
   </div>
 </main>
+<script>
+// Errors on phones are invisible (no console): show them, also when app.js itself does not load.
+const showError = text => { for (const id of ["status", "loading-text"]) document.getElementById(id).textContent = "Fehler: " + text; };
+addEventListener("error", e => showError(e.message || "Datei nicht geladen: " + (e.target.src || e.target.href)), true);
+addEventListener("unhandledrejection", e => showError(e.reason?.message || e.reason));
+</script>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>

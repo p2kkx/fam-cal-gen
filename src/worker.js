@@ -10,11 +10,14 @@ try { importScripts("https://cdn.jsdelivr.net/pyodide/v0.29.3/full/pyodide.js");
 let py;
 
 const ready = (async () => {
-  post({ type: "status", text: "Editor wird vorbereitet …" });
+  const step = (n, text) => post({ type: "status", step: n, text: `Editor wird vorbereitet (${n}/4: ${text}) …` });  // named steps: a hang on a phone shows where
+  step(1, "Python laden");
   py = await loadPyodide();
+  step(2, "Bildbibliothek laden");
   await py.loadPackage(["pillow", "micropip"]);
-  post({ type: "status", text: "Editor wird vorbereitet …" });
+  step(3, "PDF-Bibliothek installieren");
   await py.pyimport("micropip").install(["chardet-5.2.0-py3-none-any.whl", "reportlab-4.3.1-py3-none-any.whl"].map(n => root + "vendor/" + n));
+  step(4, "Schriften laden");
   py.FS.mkdirTree("/app/fonts");
   const fetchBytes = async p => new Uint8Array(await (await fetch(root + p)).arrayBuffer());
   for (const p of ["render_core.py", "default_scenes.json", "fonts/DejaVuSans.ttf", "fonts/DejaVuSans-Bold.ttf"]) py.FS.writeFile("/app/" + p, await fetchBytes(p));

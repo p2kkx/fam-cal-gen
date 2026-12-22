@@ -96,6 +96,9 @@ main { position: relative; }
 #loading[hidden] { display: none; }
 .spinner { width: 54px; height: 54px; border: 6px solid #cfd6e4; border-top-color: #3b7fc4; border-radius: 50%; animation: spin 0.9s linear infinite; }
 #loading.error .spinner { display: none; }
+#loading p { margin: 0 16px; text-align: center; }
+#loading-bar { width: min(280px, 70%); height: 10px; accent-color: #3b7fc4; }
+#loading-bar[hidden] { display: none; }
 #loading.error { color: #d1353a; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #slots.month { grid-template-columns: repeat(4, 1fr); }
@@ -117,10 +120,16 @@ main { position: relative; }
   body.collapsed #nav button.active::after { content: " ▾"; }
   #panel { order: 3; flex: none; overflow-x: auto; }
   body.collapsed #panel { display: none; }
+  #nav::before, #nav::after { box-sizing: border-box; position: sticky; z-index: 1; flex: none; display: none; align-items: center; width: 40px; font-size: 24px; font-weight: 700; color: #3b7fc4; pointer-events: none; }
+  #nav::before { content: "‹"; left: 0; margin-right: -40px; padding-left: 6px; background: linear-gradient(to right, #fafafa 45%, #fafafa00); }
+  #nav::after { content: "›"; right: 0; margin-left: -40px; justify-content: flex-end; padding-right: 6px; background: linear-gradient(to left, #fafafa 45%, #fafafa00); }
+  #nav.more-left::before, #nav.more-right::after { display: flex; }
   #pager { order: 4; }
   #resizer { display: none; }
   main { order: 5; }
   #stage { flex: none; height: min(80dvh, 142vw); }
+  #loading:not(.soft):not([hidden]) { position: fixed; inset: auto 0 0 0; padding: 14px; gap: 10px; border-top: 1px solid #ccc; }
+  #loading:not(.soft) .spinner { display: none; }
   #overlay:empty { touch-action: auto; }  /* no photo editor on the page: swiping over it scrolls */
   footer { order: 6; }
   input:not([type=range], [type=checkbox], [type=color]), select, td select { font-size: 16px !important; }  /* smaller text makes iOS zoom in on focus */
