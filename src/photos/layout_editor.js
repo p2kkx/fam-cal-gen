@@ -5,6 +5,8 @@ import { getPhoto } from "../store.js";
 import { geom } from "../viewer.js";
 import { autoLayout, frameSize, photoHeight, shownIds, area } from "./layout.js";
 import { cropBox } from "./crop_math.js";
+import { templateOf } from "./templates.js";
+import { focusCrop } from "./tray.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
@@ -61,7 +63,8 @@ export async function renderOverlay() {
   selected = Math.min(selected, ids.length - 1);
   const urls = await Promise.all(ids.map((id, i) => cropThumb(id, p.photos[id].crop, cur[i].pw / photoHeight(cur[i].pw, cur[i].portrait, cur[i].ph))));
   if (my !== seq || dragging) return;  // a newer render replaced this one, or a photo was grabbed meanwhile
-  ctx = { page, ids, framed, cur, custom };
+  const free = custom && templateOf(p.layouts[page], framed, AREA) === -1;
+  ctx = { page, ids, framed, cur, custom, free };
 
   const b = geom.bleed;
   svg.setAttribute("viewBox", `${-b} ${-b} ${AREA.w + 2 * b} ${PAGE_H + 2 * b}`);
@@ -107,6 +110,7 @@ export async function renderOverlay() {
   function start(e, i, target, mode) {
     e.preventDefault();
     selected = i;
+    focusCrop(ids[i]);
     groups.forEach((x, j) => x.classList.toggle("sel", j === i));
     label();
     const pt = ev => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: AREA.h - q.y }; };
@@ -125,7 +129,11 @@ export async function renderOverlay() {
     target.onpointerup = target.onpointercancel = () => {
       target.onpointermove = target.onpointerup = target.onpointercancel = null;
       dragging = false;
-      if (moved) save(); else renderOverlay();
+      if (mode === "move" && !ctx.free) {  // not free: dragging onto another photo swaps them instead of moving freely
+        const j = moved ? cur.findIndex((o, k) => k !== i && overFrame(cur[i], o, framed)) : -1;
+        if (j >= 0) update(pr => { const s = pr.slots[page], a = s.indexOf(ids[i]), b = s.indexOf(ids[j]); [s[a], s[b]] = [s[b], s[a]]; });
+        else renderOverlay();  // not dropped on another photo: snap back, nothing changes
+      } else if (moved) save(); else renderOverlay();
     };
   }
 }
@@ -138,6 +146,9 @@ function clampInside(i, from = ctx.cur[i]) {
   c.cx = within(c.cx, -OVERHANG + f.w / 2, AREA.w + OVERHANG - f.w / 2, from.cx);
   c.cy = within(c.cy, -5 + f.h / 2, AREA.h + OVERHANG - f.h / 2, from.cy);
 }
+
+/** Is `a`'s centre over `b`'s frame (used to detect a drop onto another photo)? */
+const overFrame = (a, b, framed) => { const f = frameSize(b.pw, framed, b.portrait, b.ph); return Math.abs(a.cx - b.cx) <= f.w / 2 && Math.abs(a.cy - b.cy) <= f.h / 2; };
 
 /** Set the width of a photo; a template cell keeps its shape. */
 function resize(c, orig, pw) {

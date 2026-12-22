@@ -4,7 +4,7 @@ import { mountCrop } from "./crop.js";
 import { workingCopy } from "./work.js";
 import { state, update, PAGES } from "../app.js";
 import { MAX_PHOTOS } from "./sync.js";
-import { area, shownIds } from "./layout.js";
+import { area, shownIds, autoLayout } from "./layout.js";
 import { templatesFor, templateItems, templateOf, cells } from "./templates.js";
 
 const MAX_PX = 3500;  // long edge of the stored working copy
@@ -42,6 +42,12 @@ function moveZoom(e) {
   z.style.top = Math.max(8, Math.min(e.clientY - h / 2, innerHeight - h - 8)) + "px";
 }
 const hideZoom = () => { zoomBox().style.display = "none"; };
+
+/** Show `id` in the crop editor below, as if its slot had been clicked (used when the big page editor selects a photo). */
+export function focusCrop(id) {
+  cropId = id;
+  if (active && active.box.isConnected && state.section === "photos" && state.page === active.page) active.redraw();
+}
 
 /** Store the files as photos of `page` ("cover" or "01".."12"); EXIF rotation is applied, the long edge is capped. */
 export async function addPhotos(files, page) {
@@ -82,6 +88,11 @@ function drawTemplates(box, project, page, redraw) {
     const [w, h] = [t[0].length, t.length], ux = size.w / w, uy = size.h / h;
     const rects = cells(t).map(c => `<rect x="${c.x * ux + 3}" y="${c.y * uy + 3}" width="${c.w * ux - 6}" height="${c.h * uy - 6}"/>`).join("");
     choose(`Vorlage ${i + 1}`, `<svg viewBox="0 0 ${size.w} ${size.h}">${rects}</svg>`, current === i, p => { (p.layouts ||= {})[page] = templateItems(t, framed, size); });
+  });
+  choose("Frei", "<span>Frei</span>", !!layout && current === -1, p => {
+    const base = layout || autoLayout(n, framed, size);
+    // shortcut: a 0.0001mm nudge keeps this from ever matching a template exactly, so "Frei" always shows active once chosen; upgrade only if exact-position reproducibility ever matters.
+    (p.layouts ||= {})[page] = base.map((it, i) => (i === 0 ? { ...it, cx: it.cx + 0.0001 } : { ...it }));
   });
   box.insertAdjacentHTML("beforeend", `<p class="hint">Vorlage wählen oder die Fotos auf der Seite frei verschieben. Das erste Foto bekommt den größten Platz.</p>`);
 }
