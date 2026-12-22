@@ -52,7 +52,15 @@ const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t
   // warning marker: March has fewer than four photos
   if (!doc().querySelector("#page option[value='03']").textContent.includes("(1)")) throw new Error("month label should show the photo count");
   // up to 8 slots, frame switch
-  if (doc().querySelectorAll("#slots .slot").length !== 8) throw new Error("expected 8 slots");
+  if (doc().querySelectorAll("#slots .slot").length !== 12) throw new Error("expected 12 slots");
+  // a ready-made arrangement, then back to automatic
+  const choice = label => doc().querySelector(`#templates [aria-label="${label}"]`);
+  dnd(thumbs()[0], slot(1));
+  await until(() => choice("Vorlage 2"), "templates for two photos");
+  choice("Vorlage 2").click();
+  await until(() => project().layouts?.["03"]?.[0].ph > 0 && choice("Vorlage 2").className === "active", "template stored and marked");
+  choice("Automatisch").click();
+  await until(() => !project().layouts?.["03"], "automatic again");
   const frame = doc().getElementById("photo-frame");
   frame.checked = true; frame.dispatchEvent(new Event("change", { bubbles: true }));
   await until(() => project().photo_frame === true, "frame switched on");

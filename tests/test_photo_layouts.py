@@ -15,7 +15,7 @@ class Layout(unittest.TestCase):
     def test_every_count_fits_the_area_without_overlap(self):
         for area_w, area_h in ((AREA_W, AREA_H), (420.0, 192.0)):
             for framed in (True, False):
-                for n in range(1, 9):
+                for n in range(1, 13):
                     with self.subTest(area=area_w, n=n, framed=framed):
                         boxes = render_core.photo_layout(n, framed, area_w, area_h)
                         self.assertEqual(len(boxes), n)
@@ -83,7 +83,7 @@ class Render(unittest.TestCase):
     def setUpClass(cls):
         cls.root = tempfile.mkdtemp()
         os.makedirs(os.path.join(cls.root, "03_maerz"))
-        for i in range(1, 9):
+        for i in range(1, 13):
             Image.new("RGB", (900, 600), (30 * i, 90, 200 - 20 * i)).save(os.path.join(cls.root, "03_maerz", f"{i}_a.jpg"))
 
     def render(self, n, framed):
@@ -97,7 +97,7 @@ class Render(unittest.TestCase):
 
     def test_every_count_renders_with_and_without_frame(self):
         for framed in (True, False):
-            for n in range(1, 9):
+            for n in range(1, 13):
                 with self.subTest(n=n, framed=framed):
                     self.assertIn("Pages:           1", pdfinfo(self.render(n, framed)))
 

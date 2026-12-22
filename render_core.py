@@ -1,7 +1,7 @@
 """Family calendar renderer (adapted from kita-cal-gen): A3 portrait or landscape, photos on a background on top, month grid below.
 
 render_pdf() takes the project data as a dict and returns PDF bytes. It runs in CPython and in Pyodide.
-Artwork folders under img_root: cover/ (1 image), 01_januar ... 12_dezember (first 8 images, alphabetical)
+Artwork folders under img_root: cover/ (1 image), 01_januar ... 12_dezember (first 12 images, alphabetical)
 and _bg/ (uploaded backgrounds: all.jpg, cover.jpg, 01.jpg ...).
 """
 import calendar
@@ -320,11 +320,11 @@ def images_in(art_dir, folder, limit):
 
 
 GAP = 6  # mm between photos
-TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5]  # degrees, counter-clockwise (framed photos only)
+TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5, 1.5, -2.5, 2.5, -2.0]  # degrees, counter-clockwise (framed photos only)
 
 
 def _custom_boxes(n, framed, custom):
-    """Boxes from hand-placed photos [{cx, cy, pw, rot}] (mm from the bottom left of the artwork half; centre of the frame), or None when unusable."""
+    """Boxes from hand-placed photos [{cx, cy, pw, rot, ph?}] (mm from the bottom left of the artwork half; centre of the frame), or None when unusable."""
     if not isinstance(custom, list) or len(custom) != n:
         return None
     out = []
@@ -336,6 +336,13 @@ def _custom_boxes(n, framed, custom):
         if not (10 <= pw <= 400 and -45 <= rot <= 45):
             return None
         ph = pw * 1.5 if c.get("portrait") is True else pw / 1.5
+        if "ph" in c:  # a template cell: any shape, the photo is cropped to it
+            try:
+                ph = float(c["ph"])
+            except (TypeError, ValueError):
+                return None
+            if not 5 <= ph <= 500:
+                return None
         side, top, bot = (4, 5.5, 10) if framed else (0, 0, 0)
         w, h = pw + 2 * side, ph + top + bot
         out.append({"x": cx - w / 2, "y": cy - h / 2,
@@ -344,7 +351,7 @@ def _custom_boxes(n, framed, custom):
 
 
 def photo_layout(n, framed, area_w, area_h, custom=None):
-    """Where n (1..8) photos of 3:2 go in an area_w x area_h mm artwork zone (origin bottom left).
+    """Where n (1..12) photos of 3:2 go in an area_w x area_h mm artwork zone (origin bottom left).
 
     Returns one dict per photo: x, y, w, h = the frame (the photo itself when unframed) in mm, pw, ph = the photo,
     side, top, bot = frame borders, rot = tilt. Photos keep 12 mm from the sides and the bottom and 20 mm from the top
@@ -438,14 +445,26 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
 
 
 # ---------------------------------------------------------------- calendar page
-def fonts():
-    """Bundled DejaVu fonts (the browser has no system fonts); Helvetica if they are missing."""
-    reg, bold = (os.path.join(HERE, "fonts", n) for n in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"))
-    if os.path.exists(reg) and os.path.exists(bold):
-        pdfmetrics.registerFont(TTFont("Body", reg))
-        pdfmetrics.registerFont(TTFont("BodyBold", bold))
-        return "Body", "BodyBold"
-    return "Helvetica", "Helvetica-Bold"
+# key: (regular file, bold file, handwriting?, size factor for titles)
+FONTS = {"sans": ("DejaVuSans", "DejaVuSans-Bold", False, 1.0), "serif": ("DejaVuSerif", "DejaVuSerif-Bold", False, 1.0),
+         "quicksand": ("Quicksand-Regular", "Quicksand-Bold", False, 1.05), "patrick": ("PatrickHand-Regular", "PatrickHand-Regular", True, 1.2),
+         "pacifico": ("Pacifico-Regular", "Pacifico-Regular", True, 1.0), "greatvibes": ("GreatVibes-Regular", "GreatVibes-Regular", True, 1.5),
+         "amatic": ("AmaticSC-Bold", "AmaticSC-Bold", True, 1.45)}
+
+
+def fonts(key):
+    """Register the bundled font family (the browser has no system fonts); returns (regular, bold)."""
+    names = FONTS.get(key, FONTS["sans"])[:2]
+    for name in names:
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(name, os.path.join(HERE, "fonts", name + ".ttf")))
+    return names
+
+
+def title_style(key):
+    """How a title looks in this font: (font, size factor, letter spacing factor, text transform)."""
+    _, _, script, factor = FONTS.get(key, FONTS["sans"])
+    return fonts(key)[1], factor, 0 if script else 1, (lambda t: t.title()) if script else (lambda t: t.upper())
 
 
 def cover_choice(art_dir):
@@ -477,16 +496,17 @@ def spaced(c, x, y, text, font, size, space):
     c.drawString(x - w / 2, y, text, charSpace=space)
 
 
-def draw_cover(c, year, name, bg, art_dir, f_reg, f_bold):
+def draw_cover(c, year, name, bg, art_dir, title_font, f_reg):
     draw_frame(c, bg, art_dir)
     cover = cover_choice(art_dir)
     if cover:
         draw_artwork(c, cover[0], -BLEED, CAL_H, PAGE_W + 2 * BLEED, ART_H + BLEED, max_px=3500, adjust=cover[1])
     c.setFillColor(HexColor("#2B2119"))
-    title, size = name.upper(), 36
-    while size > 14 and c.stringWidth(title, f_bold, size) + 4 * (len(title) - 1) > PAGE_W - 30 * MM:
+    font, factor, spacing, case = title_style(title_font)
+    title, size = name if spacing == 0 else case(name), 36 * factor
+    while size > 14 and c.stringWidth(title, font, size) + 4 * spacing * (len(title) - 1) > PAGE_W - 30 * MM:
         size -= 1
-    spaced(c, PAGE_W / 2, CAL_H - 45 * MM, title, f_bold, size, 4)
+    spaced(c, PAGE_W / 2, CAL_H - 45 * MM, title, font, size, 4 * spacing)
     spaced(c, PAGE_W / 2, CAL_H - 70 * MM, str(year), f_reg, 42, 10)
 
 
@@ -502,15 +522,16 @@ def wrap(c, parts, font, size, width):
     return lines
 
 
-def draw_page(c, year, month, ev, bg, accent, art_dir, f_reg, f_bold):
+def draw_page(c, year, month, ev, bg, accent, art_dir, title_font, f_reg, f_bold):
     draw_frame(c, bg, art_dir)
-    photos = images_in(art_dir, month_dir(month), 8)
+    photos = images_in(art_dir, month_dir(month), 12)
     if photos:
         draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"))  # 20 mm = the layout's own clearance
 
     ink, grey, sunday = HexColor("#2B2119"), HexColor("#6E645A"), HexColor(accent)
     c.setFillColor(ink)
-    spaced(c, PAGE_W / 2, CAL_H - 17 * MM, f"{MONTHS[month - 1]}  {year}", f_bold, 26, 6)
+    font, factor, spacing, case = title_style(title_font)
+    spaced(c, PAGE_W / 2, CAL_H - 17 * MM, case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor, 6 * spacing)
 
     colw = 33 * MM
     gx = (PAGE_W - 7 * colw - 20 * MM) / 2  # seven days plus the week numbers
@@ -564,7 +585,8 @@ def render_pdf(project, pages, img_root, preview=False):
     if preview:
         JPEG_QUALITY = 70
     accent = (project.get("colors") or DEFAULT_COLORS)["accent"]
-    f_reg, f_bold = fonts()
+    chosen = project.get("fonts") or {}
+    f_reg, f_bold = fonts(chosen.get("text"))
     ev = events_for(year, project["holidays"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED))
@@ -576,9 +598,9 @@ def render_pdf(project, pages, img_root, preview=False):
         c.translate(BLEED, BLEED)  # drawing code works in trimmed-page coordinates
         bg = background_for(project, p)
         if p == "cover":
-            draw_cover(c, year, project["name"], bg, img_root, f_reg, f_bold)
+            draw_cover(c, year, project["name"], bg, img_root, chosen.get("title"), f_reg)
         else:
-            draw_page(c, year, int(p), ev, bg, accent, img_root, f_reg, f_bold)
+            draw_page(c, year, int(p), ev, bg, accent, img_root, chosen.get("title"), f_reg, f_bold)
         c.showPage()
     c.save()
     return buf.getvalue()

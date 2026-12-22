@@ -129,6 +129,16 @@ class Colors(unittest.TestCase):
         self.assertEqual(base, page_of(default_project(), "03"))
 
 
+class FontsAndTemplates(unittest.TestCase):
+    def test_every_font_renders_and_looks_different(self):
+        looks = {page_of({**default_project(), "fonts": {"title": k, "text": k}}) for k in render_core.FONTS}
+        self.assertEqual(len(looks), len(render_core.FONTS))
+
+    def test_template_cells_keep_their_own_shape(self):
+        b = render_core.photo_layout(1, False, 297, 315, [{"cx": 100, "cy": 100, "pw": 80, "ph": 120, "rot": 0}])[0]
+        self.assertEqual((b["pw"], b["ph"]), (80, 120))
+
+
 class DateRule(unittest.TestCase):
     def test_feb_29_rule_falls_back_to_feb_28_in_non_leap_years(self):
         rule = [{"name": "Geburtstag", "holiday": False, "fixed": "02-29"}]

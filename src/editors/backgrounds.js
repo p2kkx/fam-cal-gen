@@ -23,16 +23,20 @@ export const backgroundSection = {
     const dropImage = async () => { if (bg.image === `bg_${key}`) await deletePhoto(bg.image); };
 
     box.innerHTML = `<h2>Hintergrund</h2>
-      <label class="row check"><span>Eigener Hintergrund nur für „${esc(label)}“</span><input type="checkbox" id="bg-own" ${own ? "checked" : ""}></label>
-      <p class="hint">${own ? `Die Einstellungen unten gelten nur für „${esc(label)}“.` : "Die Einstellungen unten gelten für alle Seiten ohne eigenen Hintergrund."}</p>
+      <div id="bg-scope" role="group" aria-label="Gilt für">
+        <button id="bg-all" class="${own ? "" : "active"}" aria-pressed="${!own}">Alle Seiten</button>
+        <button id="bg-own" class="${own ? "active" : ""}" aria-pressed="${!!own}">Nur ${esc(label)}</button>
+      </div>
+      <p class="hint">${own ? `Muster, Bild und Farben unten gelten nur für „${esc(label)}“. „Alle Seiten“ verwirft diesen eigenen Hintergrund.` : "Gilt für alle Seiten ohne eigenen Hintergrund. Für einen einzelnen Monat oben die Seite wählen und auf „Nur …“ klicken."}</p>
       <fieldset class="group"><legend>Eigenes Bild</legend>
         ${bg.image ? `<div id="bg-crop"></div><p class="actions"><button id="bg-remove">Bild entfernen</button></p>`
           : `<p class="actions"><label class="link">Bild hochladen …<input id="bg-file" type="file" accept="image/*" hidden></label></p>`}
       </fieldset>
-      ${bg.image ? "" : `<fieldset class="group"><legend>Muster</legend>
-        <div id="patterns">${Object.entries(PATTERNS).map(([k, v]) => `<button data-pattern="${k}" class="${k === bg.pattern ? "active" : ""}">
+      <fieldset class="group"><legend>Muster</legend>
+        <div id="patterns">${Object.entries(PATTERNS).map(([k, v]) => `<button data-pattern="${k}" class="${!bg.image && k === bg.pattern ? "active" : ""}">
           <img src="assets/patterns/${k}.png" alt=""><span>${v}</span></button>`).join("")}</div>
-      </fieldset>`}
+        ${bg.image ? `<p class="hint">Ein Klick auf ein Muster ersetzt das Bild.</p>` : ""}
+      </fieldset>
       <fieldset class="group"><legend>Darstellung</legend>
         ${row("Grundfarbe", `<input type="color" data-k="base" value="${esc(bg.base)}">`)}
         ${bg.image ? "" : row("Musterfarbe", `<input type="color" data-k="color" value="${esc(bg.color)}">`)}
@@ -41,15 +45,17 @@ export const backgroundSection = {
       </fieldset>
       ${own ? "" : `<p class="actions"><button id="bg-reset">Standard wiederherstellen</button></p>`}`;
 
-    box.querySelector("#bg-own").onchange = async e => {
-      if (e.target.checked) {
-        const copy = { ...project.background, crop: { ...project.background.crop } };
-        if (copy.image) { await putPhoto(`bg_${page}`, await getPhoto(copy.image)); copy.image = `bg_${page}`; }
-        update(p => { (p.month_backgrounds ||= {})[page] = copy; });
-      } else {
-        await dropImage();
-        update(p => { delete p.month_backgrounds[page]; });
-      }
+    box.querySelector("#bg-own").onclick = async () => {
+      if (own) return;
+      const copy = { ...project.background, crop: { ...project.background.crop } };
+      if (copy.image) { await putPhoto(`bg_${page}`, await getPhoto(copy.image)); copy.image = `bg_${page}`; }
+      update(p => { (p.month_backgrounds ||= {})[page] = copy; });
+      redraw();
+    };
+    box.querySelector("#bg-all").onclick = async () => {
+      if (!own || !confirm(`Den eigenen Hintergrund für „${label}“ verwerfen?`)) return;
+      await dropImage();
+      update(p => { delete p.month_backgrounds[page]; });
       redraw();
     };
     box.querySelectorAll("[data-k]").forEach(el => {
@@ -58,7 +64,11 @@ export const backgroundSection = {
         set(el.dataset.k, el.type === "range" ? Number(el.value) / 100 : el.value);
       };
     });
-    box.querySelectorAll("[data-pattern]").forEach(b => { b.onclick = () => { set("pattern", b.dataset.pattern); redraw(); }; });
+    box.querySelectorAll("[data-pattern]").forEach(b => { b.onclick = async () => {
+      if (bg.image) await dropImage();
+      update(p => { const t = own ? p.month_backgrounds[page] : p.background; if (t.image) t.opacity = DEFAULT_BACKGROUND.opacity; delete t.image; delete t.crop; t.pattern = b.dataset.pattern; });
+      redraw();
+    }; });
     box.querySelector("#bg-file")?.addEventListener("change", async e => {
       const copy = e.target.files[0] && await workingCopy(e.target.files[0], 3500);
       if (!copy) return;

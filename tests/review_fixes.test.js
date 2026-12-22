@@ -69,16 +69,16 @@ test("validateProject accepts the Sunday colour and rejects bad ones", () => {
   for (const bad of [{ accent: "red" }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
 
-test("up to 8 slots per month are mapped to files 1_..8_", () => {
-  const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+test("up to 12 slots per month are mapped to files 01_..12_", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
   const p = { slots: { "03": ids }, photos: Object.fromEntries(ids.map(i => [i, {}])) };
-  assert.deepEqual(placements(p, ["03"]).map(x => x.path), ids.map((id, i) => `03_maerz/${i + 1}_${id}.jpg`));
+  assert.deepEqual(placements(p, ["03"]).map(x => x.path), ids.map((id, i) => `03_maerz/${String(i + 1).padStart(2, "0")}_${id}.jpg`));
 });
 
-test("validateProject: 8 slots and photo_frame are fine, 9 slots or a non-boolean frame are not", () => {
-  const ok = base(); ok.slots = { "03": Array(8).fill(null) }; ok.photo_frame = false;
+test("validateProject: 12 slots and photo_frame are fine, 13 slots or a non-boolean frame are not", () => {
+  const ok = base(); ok.slots = { "03": Array(12).fill(null) }; ok.photo_frame = false;
   assert.doesNotThrow(() => validateProject(ok));
-  const nine = base(); nine.slots = { "03": Array(9).fill(null) }; assert.throws(() => validateProject(nine), /Sicherungsdatei/);
+  const nine = base(); nine.slots = { "03": Array(13).fill(null) }; assert.throws(() => validateProject(nine), /Sicherungsdatei/);
   const bad = base(); bad.photo_frame = "yes"; assert.throws(() => validateProject(bad), /Sicherungsdatei/);
 });
 

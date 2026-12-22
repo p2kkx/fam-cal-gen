@@ -3,7 +3,7 @@ import { getPhoto } from "../store.js";
 import { area, autoLayout } from "./layout.js";
 
 export const MONTH_DIRS = ["01_januar", "02_februar", "03_maerz", "04_april", "05_mai", "06_juni", "07_juli", "08_august", "09_september", "10_oktober", "11_november", "12_dezember"];
-export const MAX_PHOTOS = 8;
+export const MAX_PHOTOS = 12;
 
 /** Printed width (mm) of the photos of a page, for the resolution warning. */
 export function photoWidthMm(project, page) {
@@ -25,7 +25,7 @@ export function placements(project, pages) {
     ids.forEach((id, i) => {
       if (!id || !project.photos[id]) return;
       if (page === "cover" && project.photos[id].crop?.disabled) return;  // left out: the background is shown instead
-      out.push(page === "cover" ? { page, id, path: `cover/${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${i + 1}_${id}.jpg` });
+      out.push(page === "cover" ? { page, id, path: `cover/${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${String(i + 1).padStart(2, "0")}_${id}.jpg` });
     });
   }
   return out;
@@ -52,5 +52,5 @@ export async function photoFiles(project, pages) {
   return Promise.all([...placements(project, pages), ...backgroundPlacements(project, pages)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
 }
 
-/** Number of enabled photos in a month (the calendar shows up to 8). */
+/** Number of enabled photos in a month (the calendar shows up to 12). */
 export const enabledCount = (project, page) => (project.slots[page] || []).filter(id => id && project.photos[id] && !project.photos[id].crop?.disabled).length;

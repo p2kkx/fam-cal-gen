@@ -66,7 +66,7 @@ function pageSignature(page, bare) {
   const ids = bare ? [] : (p.slots[page] || []).filter(Boolean);
   const bg = p.month_backgrounds?.[page] || p.background;
   return JSON.stringify({
-    year: resolveYear(p.year), print: p.print, orientation: p.orientation, bg, bgVersion: backgroundVersion(), slots: bare ? null : p.slots[page],
+    year: resolveYear(p.year), fonts: p.fonts, print: p.print, orientation: p.orientation, bg, bgVersion: backgroundVersion(), slots: bare ? null : p.slots[page],
     photos: Object.fromEntries(ids.map(id => [id, p.photos[id]])),
     ...(month ? { colors: p.colors, holidays: p.holidays, ...(bare ? {} : { photo_frame: p.photo_frame, layout: p.layouts?.[page] }) } : { name: p.name }),
   });
@@ -151,8 +151,8 @@ async function main() {
     setLoading(true, text, /fehlgeschlagen|konnte nicht/i.test(text), step);  // a failed start keeps the message and stops the spinner
   };
   state.project = await loadProject();
-  registerSection(loadSection);
   registerSection(projectSection);
+  registerSection(loadSection);
   registerSection(holidaySection);
   registerSection(photosSection);
   registerSection(backgroundSection);

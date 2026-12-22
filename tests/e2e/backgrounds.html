@@ -20,7 +20,7 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   await until(() => project().background.opacity === 0.8, "opacity saved");
   // an own background for March only
   doc().getElementById("page").value = "03"; fire(doc().getElementById("page"), "change");
-  await until(() => /März/.test(doc().querySelector("#panel label").textContent), "section follows the page");
+  await until(() => /März/.test(doc().getElementById("bg-own")?.textContent), "section follows the page");
   doc().getElementById("bg-own").click();
   await until(() => project().month_backgrounds["03"]?.pattern === "dots", "own background copied");
   await until(() => doc().querySelector("[data-pattern=waves]"), "redrawn");
@@ -33,13 +33,25 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   const input = await until(() => doc().getElementById("bg-file"), "upload control"); input.files = dt.files; fire(input, "change");
   await until(() => project().month_backgrounds["03"].image === "bg_03", "picture set");
   await until(() => doc().getElementById("crop-canvas"), "the photo editor is shown for the background");
-  if (doc().querySelector("#patterns")) throw new Error("no patterns while a picture is used");
+  if (doc().querySelector("#patterns .active")) throw new Error("no pattern is marked while a picture is used");
   doc().getElementById("crop-rotate-cw").click();
   await until(() => project().month_backgrounds["03"].crop?.rotate === 90, "rotation stored");
   await until(() => doc().getElementById("view").dataset.n !== before, "preview changed", 60000);
   doc().getElementById("bg-remove").click();
-  await until(() => !project().month_backgrounds["03"].image && doc().querySelector("#patterns"), "picture removed, patterns back");
+  await until(() => !project().month_backgrounds["03"].image && doc().querySelector("#patterns .active"), "picture removed, patterns back");
+  // with a picture for the whole year a month can still get a pattern of its own
+  win().confirm = () => true;
+  doc().getElementById("bg-all").click();
+  await until(() => !project().month_backgrounds["03"] && doc().getElementById("bg-file"), "back to the year");
+  const dt2 = new (win().DataTransfer)(); dt2.items.add(img);
+  const up = doc().getElementById("bg-file"); up.files = dt2.files; fire(up, "change");
+  await until(() => project().background.image === "bg_all" && doc().getElementById("crop-canvas"), "picture for all pages");
   doc().getElementById("bg-own").click();
+  await until(() => project().month_backgrounds["03"]?.image === "bg_03" && doc().querySelector("#bg-own.active"), "March starts as a copy");
+  doc().querySelector("[data-pattern=fans]").click();
+  await until(() => project().month_backgrounds["03"].pattern === "fans" && !project().month_backgrounds["03"].image && project().background.image === "bg_all", "pattern for March, picture stays for the rest");
+  await until(() => doc().querySelector("[data-pattern=fans].active"), "redrawn");
+  doc().getElementById("bg-all").click();
   await until(() => !project().month_backgrounds["03"], "back to the background of the year");
   document.getElementById("out").textContent = "PASS backgrounds";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });

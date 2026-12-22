@@ -48,6 +48,9 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   const accent = await until(() => doc().getElementById("accent"), "Sunday colour");
   accent.value = "#00ff00"; fire(accent);
   await until(() => app().colors.accent === "#00ff00", "Sunday colour saved");
+  const font = doc().getElementById("font-title"), shot = doc().getElementById("view").dataset.n;
+  font.value = "pacifico"; fire(font, "change");
+  await until(() => app().fonts?.title === "pacifico" && doc().getElementById("view").dataset.n !== shot && doc().getElementById("status").textContent === "Bereit", "title font saved and rendered", 60000);
   const format = doc().getElementById("project-format");
   format.value = "landscape"; fire(format, "change");
   await until(() => app().orientation === "landscape", "format saved");

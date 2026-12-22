@@ -26,6 +26,7 @@ function holiday(h) {
 }
 
 const PATTERNS = ["none", "twigs", "dots", "stripes", "zigzag", "triangles", "honeycomb", "waves", "fans", "diamonds", "terrazzo"];
+const FONT_KEYS = ["sans", "serif", "quicksand", "patrick", "pacifico", "greatvibes", "amatic"];
 const PAGE = /^(cover|0[1-9]|1[0-2])$/;
 
 function crop(c) {
@@ -52,8 +53,9 @@ export function validateProject(p) {
     check(isObj(p.month_backgrounds));
     for (const [page, bg] of Object.entries(p.month_backgrounds)) { check(PAGE.test(page)); background(bg); }
   }
+  if (p.fonts !== undefined) check(isObj(p.fonts) && Object.entries(p.fonts).every(([k, v]) => ["title", "text"].includes(k) && FONT_KEYS.includes(v)));
   if (p.orientation !== undefined) check(p.orientation === "portrait" || p.orientation === "landscape");
-  check(isObj(p.slots) && Object.values(p.slots).every(a => Array.isArray(a) && a.length <= 8 && a.every(x => x === null || str(x, 40))));
+  check(isObj(p.slots) && Object.values(p.slots).every(a => Array.isArray(a) && a.length <= 12 && a.every(x => x === null || str(x, 40))));
   check(isObj(p.photos));
   for (const ph of Object.values(p.photos)) {
     check(isObj(ph) && str(ph.name) && str(ph.month, 8) && (ph.width === undefined || int(ph.width, 1, 100000)) && (ph.height === undefined || int(ph.height, 1, 100000)));
@@ -65,8 +67,8 @@ export function validateProject(p) {
   if (p.layouts !== undefined) {
     check(isObj(p.layouts));
     for (const [page, a] of Object.entries(p.layouts)) {
-      check(/^(0[1-9]|1[0-2])$/.test(page) && Array.isArray(a) && a.length >= 1 && a.length <= 8);
-      for (const b of a) check(isObj(b) && num(b.cx, -100, 520) && num(b.cy, -100, 420) && num(b.pw, 10, 400) && num(b.rot, -45, 45) && (b.portrait === undefined || typeof b.portrait === "boolean") && (b.z === undefined || int(b.z, 0, 7)));
+      check(/^(0[1-9]|1[0-2])$/.test(page) && Array.isArray(a) && a.length >= 1 && a.length <= 12);
+      for (const b of a) check(isObj(b) && num(b.cx, -100, 520) && num(b.cy, -100, 420) && num(b.pw, 10, 400) && (b.ph === undefined || num(b.ph, 5, 500)) && num(b.rot, -45, 45) && (b.portrait === undefined || typeof b.portrait === "boolean") && (b.z === undefined || int(b.z, 0, 11)));
     }
   }
   if (p.state !== undefined) check(typeof p.state === "string" && /^DE-[A-Z]{2}$/.test(p.state));

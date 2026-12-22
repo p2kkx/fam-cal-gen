@@ -10,3 +10,6 @@ looks like a day-care centre. A was chosen.
 Closing days and season scenes removed. Ten geometric/leaf patterns with colour, opacity and size, or an uploaded
 picture; one for the year, overridable per page. Photos straight and unframed by default. Own IndexedDB database,
 because both apps are served from the same github.io origin.
+
+**Update:** up to twelve photos, arrangement templates (`src/photos/templates.js`, stored as layout items with `ph`),
+selectable fonts, Projekt as first tab.

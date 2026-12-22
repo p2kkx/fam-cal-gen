@@ -9,11 +9,12 @@ in the browser. No server, no accounts. Photos and data never leave the device. 
 ## Features
 
 - Cover titled "Unser Familienkalender" (editable) plus year, and twelve month pages.
-- Up to eight photos per month with crop, automatic arrangement and a photo editor on top of the page
+- Up to twelve photos per month with crop, ready-made templates, automatic arrangement and a photo editor on top of the page
   (move, scale, rotate, portrait, layers), optionally with a white frame.
 - Backgrounds: your own picture, or one of ten patterns (twigs, dots, stripes, zigzag, triangles, honeycomb, waves,
   fans, diamonds, terrazzo) with base colour, pattern colour, opacity and size. One background for the whole year,
   or an own one per page.
+- Selectable fonts for titles and for the calendar.
 - Calendar with ISO week numbers. Public holidays per German state (from openholidaysapi.org) and your own days such as
   birthdays are listed below the month; public holidays are printed bold.
 - Autosave in the browser (IndexedDB); ZIP backup with or without photos, restorable completely or without the photos.
@@ -41,14 +42,13 @@ Push to `main`; `.github/workflows/pages.yml` publishes the site to GitHub Pages
 | `defaults/` | Default name and holidays |
 | `assets/patterns/` | Pattern thumbnails, rendered with `draw_background` |
 | `vendor/` | reportlab 4.3.1 and chardet wheels (not in Pyodide), pdf.js |
-| `fonts/` | DejaVu Sans (Bitstream Vera license), embedded in the PDF |
+| `fonts/` | DejaVu, Quicksand, Patrick Hand, Pacifico, Great Vibes, Amatic SC (license files included), embedded in the PDF |
 
 ## Tests
 
 `tests/run_all.sh` runs everything: Python (`unittest`, needs `pdftoppm`/`pdfinfo` from poppler), JS (`node --test`) and
 the browser tests (needs `chromium` and network).
 
-## Origin and license
+## License
 
-Forked from [kita-cal-gen](https://github.com/p2kkx/kita-cal-gen), a calendar generator for a day-care centre (MIT).
-This project is licensed under the [GPL-3.0](LICENSE). Bundled third-party files keep their own licenses.
+[GPL-3.0](LICENSE). Bundled third-party files keep their own licenses (see `fonts/`).

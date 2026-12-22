@@ -5,7 +5,7 @@ export const area = p => (p.orientation === "landscape" ? { w: 420, h: 192 } : {
 export const coverAspect = p => (area(p).w + 6) / (area(p).h + 3);  // cover picture and backgrounds run into the bleed
 export const FRAME = { framed: { side: 4, top: 5.5, bot: 10 }, plain: { side: 0, top: 0, bot: 0 } };
 const GAP = 6;
-const TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5];
+const TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5, 1.5, -2.5, 2.5, -2.0];
 
 export function autoLayout(n, framed, { w, h }) {
   const bandX = 12, bandW = w - 24, bandY = 12, bandH = h - 32;
@@ -26,14 +26,17 @@ export function autoLayout(n, framed, { w, h }) {
   return out;
 }
 
-/** Frame size (mm) of one photo of width pw (portrait: 2:3 instead of 3:2). */
-export function frameSize(pw, framed, portrait = false) {
+/** Photo height (mm) of a layout item: its own (template cell), else 3:2 or 2:3. */
+export const photoHeight = (pw, portrait, ph) => ph ?? (portrait ? pw * 1.5 : pw / 1.5);
+
+/** Frame size (mm) of one photo. */
+export function frameSize(pw, framed, portrait = false, ph) {
   const f = framed ? FRAME.framed : FRAME.plain;
-  return { w: pw + 2 * f.side, h: (portrait ? pw * 1.5 : pw / 1.5) + f.top + f.bot, ...f };
+  return { w: pw + 2 * f.side, h: photoHeight(pw, portrait, ph) + f.top + f.bot, ...f };
 }
 
 /** Photo ids shown on a month page, in print order (empty slots are skipped, like the renderer does). */
-export const shownIds = (p, page) => (page === "cover" ? [] : (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 8));
+export const shownIds = (p, page) => (page === "cover" ? [] : (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 12));
 
 /** The hand-placed layout item of a photo, or null while the month is arranged automatically. */
 export function layoutItem(p, page, id) {
@@ -42,4 +45,8 @@ export function layoutItem(p, page, id) {
 }
 
 /** Crop aspect (width / height) of a photo on its page. */
-export const photoAspect = (p, page, id) => (page === "cover" ? coverAspect(p) : layoutItem(p, page, id)?.portrait ? 2 / 3 : 3 / 2);
+export function photoAspect(p, page, id) {
+  if (page === "cover") return coverAspect(p);
+  const item = layoutItem(p, page, id);
+  return item ? item.pw / photoHeight(item.pw, item.portrait, item.ph) : 3 / 2;
+}

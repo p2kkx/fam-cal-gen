@@ -2,6 +2,10 @@ import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
 
+const TEXT_FONTS = { sans: "Klar (DejaVu Sans)", serif: "Klassisch (DejaVu Serif)", quicksand: "Rund (Quicksand)" };
+const TITLE_FONTS = { ...TEXT_FONTS, patrick: "Handschrift (Patrick Hand)", pacifico: "Schwungvoll (Pacifico)", greatvibes: "Elegant (Great Vibes)", amatic: "Schmal (Amatic SC)" };
+const options = (list, chosen) => Object.entries(list).map(([k, v]) => `<option value="${k}" ${k === chosen ? "selected" : ""}>${v}</option>`).join("");
+
 export const projectSection = {
   id: "project", title: "Projekt",
   render(box, { project, update }) {
@@ -14,7 +18,10 @@ export const projectSection = {
       <label>Seitenformat (DIN A3)<select id="project-format">
         <option value="portrait" ${landscape ? "" : "selected"}>Hochformat</option>
         <option value="landscape" ${landscape ? "selected" : ""}>Querformat</option></select></label>
+      <label>Schrift für Titel und Monatsnamen<select id="font-title">${options(TITLE_FONTS, project.fonts?.title || "sans")}</select></label>
+      <label>Schrift im Kalender<select id="font-text">${options(TEXT_FONTS, project.fonts?.text || "sans")}</select></label>
       <label class="row"><span>Farbe der Sonntage</span><input type="color" id="accent" value="${esc((project.colors || DEFAULT_COLORS).accent.toLowerCase())}"></label>`;
+    for (const k of ["title", "text"]) box.querySelector(`#font-${k}`).onchange = e => update(p => { p.fonts = { ...p.fonts, [k]: e.target.value }; });
     box.querySelector("#accent").oninput = e => update(p => { p.colors = { accent: e.target.value }; });
     const format = box.querySelector("#project-format");
     format.onchange = () => {

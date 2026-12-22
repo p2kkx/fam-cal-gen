@@ -3,7 +3,7 @@
 import { state, update } from "../app.js";
 import { getPhoto } from "../store.js";
 import { geom } from "../viewer.js";
-import { autoLayout, frameSize, shownIds, area } from "./layout.js";
+import { autoLayout, frameSize, photoHeight, shownIds, area } from "./layout.js";
 import { cropBox } from "./crop_math.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -14,6 +14,7 @@ const CAL_H = 105;  // mm: calendar part below the artwork
 let AREA = area({});
 
 let selected = 0, lastPage = null, seq = 0;
+let dragging = false;  // the overlay must not be rebuilt under the pointer
 let ctx = null;  // {page, ids, framed, cur, custom} of the page being edited
 
 // --- thumbnails with the photo's own crop, so the editor shows what the PDF will print
@@ -41,6 +42,7 @@ const norm = cur => { [...cur.keys()].sort((a, b) => (cur[a].z ?? a) - (cur[b].z
 export const editorActive = () => state.page !== "cover" && !state.final && shownIds(state.project, state.page).length > 0;
 
 export async function renderOverlay() {
+  if (dragging) return;  // the drop redraws
   const my = ++seq, svg = $("overlay"), tools = $("lay-tools"), p = state.project, page = state.page;
   const ids = shownIds(p, page);
   tools.hidden = ids.length === 0;
@@ -57,8 +59,8 @@ export async function renderOverlay() {
   const custom = p.layouts?.[page]?.length === ids.length;
   const cur = norm((custom ? p.layouts[page] : autoLayout(ids.length, framed, AREA)).map(b => ({ ...b })));
   selected = Math.min(selected, ids.length - 1);
-  const urls = await Promise.all(ids.map((id, i) => cropThumb(id, p.photos[id].crop, cur[i].portrait ? 2 / 3 : 3 / 2)));
-  if (my !== seq) return;  // a newer render replaced this one
+  const urls = await Promise.all(ids.map((id, i) => cropThumb(id, p.photos[id].crop, cur[i].pw / photoHeight(cur[i].pw, cur[i].portrait, cur[i].ph))));
+  if (my !== seq || dragging) return;  // a newer render replaced this one, or a photo was grabbed meanwhile
   ctx = { page, ids, framed, cur, custom };
 
   const b = geom.bleed;
@@ -77,7 +79,7 @@ export async function renderOverlay() {
 
   const groups = [], parts = [];
   const draw = i => {
-    const c = cur[i], f = frameSize(c.pw, framed, c.portrait), { frame, img, hs, hr, stem } = parts[i], ph = c.portrait ? c.pw * 1.5 : c.pw / 1.5;
+    const c = cur[i], f = frameSize(c.pw, framed, c.portrait, c.ph), { frame, img, hs, hr, stem } = parts[i], ph = photoHeight(c.pw, c.portrait, c.ph);
     frame.setAttribute("x", -f.w / 2); frame.setAttribute("y", -f.h / 2); frame.setAttribute("width", f.w); frame.setAttribute("height", f.h);
     img.setAttribute("x", -c.pw / 2); img.setAttribute("y", -f.h / 2 + f.top); img.setAttribute("width", c.pw); img.setAttribute("height", ph);
     hs.setAttribute("x", f.w / 2 - 3); hs.setAttribute("y", f.h / 2 - 3);
@@ -111,35 +113,48 @@ export async function renderOverlay() {
     const from = pt(e), orig = { ...cur[i] };
     const dist0 = Math.hypot(from.x - orig.cx, from.y - orig.cy) || 1;
     let moved = false;
+    dragging = true;
     target.setPointerCapture?.(e.pointerId);
     target.onpointermove = ev => {
       const q = pt(ev), c = cur[i];
       if (mode === "move") { c.cx = orig.cx + q.x - from.x; c.cy = orig.cy + q.y - from.y; }
-      else if (mode === "scale") c.pw = Math.min(400, Math.max(30, orig.pw * Math.hypot(q.x - orig.cx, q.y - orig.cy) / dist0));
+      else if (mode === "scale") resize(c, orig, orig.pw * Math.hypot(q.x - orig.cx, q.y - orig.cy) / dist0);
       else c.rot = Math.max(-45, Math.min(45, Math.round(Math.atan2(-(q.x - orig.cx), q.y - orig.cy) * 180 / Math.PI * 2) / 2));
-      clampInside(i); moved = true; draw(i); label();
+      clampInside(i, orig); moved = true; draw(i); label();
     };
-    target.onpointerup = () => { target.onpointermove = target.onpointerup = null; if (moved) save(); };
+    target.onpointerup = target.onpointercancel = () => {
+      target.onpointermove = target.onpointerup = target.onpointercancel = null;
+      dragging = false;
+      if (moved) save(); else renderOverlay();
+    };
   }
 }
 
-/** A frame may stick out OVERHANG mm over the page edges (into the bleed, it is trimmed there). */
-function clampInside(i) {
-  const c = ctx.cur[i], f = frameSize(c.pw, ctx.framed, c.portrait);
-  c.cx = Math.min(AREA.w + OVERHANG - f.w / 2, Math.max(-OVERHANG + f.w / 2, c.cx));
-  c.cy = Math.min(AREA.h + OVERHANG - f.h / 2, Math.max(-5 + f.h / 2, c.cy));
+/** A frame may stick out OVERHANG mm over the page edges (into the bleed, it is trimmed there).
+ * `from`: where it started; a photo that is already further out (or larger than the page) is not pulled back with a jump. */
+function clampInside(i, from = ctx.cur[i]) {
+  const c = ctx.cur[i], f = frameSize(c.pw, ctx.framed, c.portrait, c.ph);
+  const within = (v, a, b, start) => Math.min(Math.max(a, b, start), Math.max(Math.min(a, b, start), v));
+  c.cx = within(c.cx, -OVERHANG + f.w / 2, AREA.w + OVERHANG - f.w / 2, from.cx);
+  c.cy = within(c.cy, -5 + f.h / 2, AREA.h + OVERHANG - f.h / 2, from.cy);
+}
+
+/** Set the width of a photo; a template cell keeps its shape. */
+function resize(c, orig, pw) {
+  c.pw = Math.min(400, Math.max(20, pw));
+  if (orig.ph) c.ph = orig.ph * c.pw / orig.pw;
 }
 
 function label() {
   if (!ctx) return;
   const b = ctx.cur[selected];
-  $("lay-size").value = b.pw; $("lay-rot").value = b.rot; $("lay-portrait").checked = !!b.portrait;
+  $("lay-size").value = b.pw; $("lay-rot").value = b.rot; $("lay-portrait").checked = b.ph ? b.ph > b.pw : !!b.portrait;
   $("lay-size-v").textContent = Math.round(b.pw) + " mm"; $("lay-rot-v").textContent = Math.round(b.rot * 2) / 2 + "°";
 }
 
 function save() {
   const { page, cur } = ctx;
-  update(pr => { (pr.layouts ||= {})[page] = norm(cur).map(b => ({ cx: +b.cx.toFixed(2), cy: +b.cy.toFixed(2), pw: +b.pw.toFixed(2), rot: +b.rot.toFixed(2), ...(b.portrait ? { portrait: true } : {}), z: b.z })); });
+  update(pr => { (pr.layouts ||= {})[page] = norm(cur).map(b => ({ cx: +b.cx.toFixed(2), cy: +b.cy.toFixed(2), pw: +b.pw.toFixed(2), rot: +b.rot.toFixed(2), ...(b.ph ? { ph: +b.ph.toFixed(2) } : {}), ...(b.portrait ? { portrait: true } : {}), z: b.z })); });
 }
 
 /** Options: current state label, "Automatisch anordnen", then the months that have their own layout. */
@@ -161,11 +176,12 @@ function fillArrange(mode) {
 
 export function initLayoutTools() {
   const size = $("lay-size"), rot = $("lay-rot");
-  size.oninput = () => { if (!ctx) return; ctx.cur[selected].pw = Number(size.value); clampInside(selected); ctx.draw(selected); label(); };
+  size.oninput = () => { if (!ctx) return; resize(ctx.cur[selected], { ...ctx.cur[selected] }, Number(size.value)); clampInside(selected); ctx.draw(selected); label(); };
   rot.oninput = () => { if (!ctx) return; ctx.cur[selected].rot = Number(rot.value); ctx.draw(selected); label(); };
   size.onchange = () => { if (ctx) { size.oninput(); save(); } };
   rot.onchange = () => { if (ctx) { rot.oninput(); save(); } };
-  $("lay-portrait").onchange = e => { if (!ctx) return; ctx.cur[selected].portrait = e.target.checked; clampInside(selected); save(); };
+  $("lay-portrait").onchange = e => { if (!ctx) return; const c = ctx.cur[selected];
+    if (c.ph) [c.pw, c.ph] = [c.ph, c.pw]; else c.portrait = e.target.checked; clampInside(selected); save(); };
   const layer = d => { if (!ctx) return; const o = [...ctx.cur.keys()].sort((a, b) => ctx.cur[a].z - ctx.cur[b].z), r = o.indexOf(selected), t = r + d; if (t < 0 || t >= o.length) return; [ctx.cur[selected].z, ctx.cur[o[t]].z] = [ctx.cur[o[t]].z, ctx.cur[selected].z]; save(); };
   $("lay-front").onclick = () => layer(1);
   $("lay-back").onclick = () => layer(-1);
