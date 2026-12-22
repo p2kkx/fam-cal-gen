@@ -132,6 +132,37 @@ class Render(unittest.TestCase):
         self.assertNotEqual(raster(render({}), 1), raster(render(custom), 1))
         self.assertEqual(raster(render({}, "05"), 1), raster(render(custom, "05"), 1))  # May has no layout of its own
 
+    def test_tilted_portrait_photo_leaves_no_white_corners_outside_the_frame(self):
+        # the upright bitmap of a tall tilted photo is much wider than its frame; nothing of it may show outside the frame
+        import math
+        from PIL import ImageChops
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "03_maerz"))
+        Image.new("RGB", (600, 900), (20, 20, 160)).save(os.path.join(root, "03_maerz", "1_a.jpg"))
+        project = default_project()
+        cx, cy, pw, rot = 148, 100, 70, 12
+        import subprocess
+        def png(pdf):
+            out = tempfile.mktemp()
+            subprocess.run(["pdftoppm", "-r", "40", "-png", "-singlefile", pdf, out], check=True)
+            return Image.open(out + ".png").convert("RGB")
+        project["layouts"] = {"03": [{"cx": cx, "cy": cy, "pw": pw, "rot": rot, "portrait": True}]}
+        im = png(write_tmp(render_core.render_pdf(project, ["03"], root)))
+        project["layouts"] = {"03": [{"cx": -500, "cy": 100, "pw": 10, "rot": 0}]}  # same page (a photo hides the drawn scene) with the photo far outside
+        bare = png(write_tmp(render_core.render_pdf(project, ["03"], root)))
+        diff = ImageChops.difference(im, bare)
+        s = im.size[0] / (297 + 2 * 3)                        # px per mm, the page includes 3 mm bleed
+        fw, fh, a = pw + 8, pw * 1.5 + 15.5, math.radians(rot)
+        checked = 0
+        for px in range(0, im.size[0], 2):
+            for py in range(0, int(150 * s), 2):
+                x, y = px / s - 3 - cx, (210 + 3) - py / s - cy   # mm from the frame centre, y up
+                u, v = x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)  # into the tilted frame's own axes
+                if abs(u) > fw / 2 + 4.5 or abs(v) > fh / 2 + 4.5:                            # clearly outside frame and shadow
+                    checked += 1
+                    self.assertEqual(diff.getpixel((px, py)), (0, 0, 0), f"photo leaks outside the frame at {px},{py}")
+        self.assertGreater(checked, 1000)
+
     def test_nine_photos_in_a_folder_only_show_eight(self):
         self.assertEqual(len(render_core.images_in(self.root, "03_maerz", 8)), 8)
 

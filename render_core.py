@@ -480,7 +480,14 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
         k = pw / pil.width                                     # points per pixel
         a = math.radians(rot)
         cx, cy = -dy * math.sin(a), dy * math.cos(a)           # photo centre on the page
+        c.saveState()                                          # the upright bitmap's white corners must not show outside the tilted frame
+        c.rotate(rot)
+        clip = c.beginPath()
+        clip.rect(-fw / 2, -fh / 2, fw, fh)
+        c.clipPath(clip, stroke=0, fill=0)
+        c.rotate(-rot)
         draw_pil(c, tilted, cx - tilted.width * k / 2, cy - tilted.height * k / 2, tilted.width * k, tilted.height * k)
+        c.restoreState()
         # a thin vector line in the frame colour along the photo edge smooths it further
         c.rotate(rot)
         c.setStrokeColor(white)
