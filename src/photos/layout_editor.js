@@ -116,7 +116,8 @@ export async function renderOverlay() {
     const pt = ev => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: AREA.h - q.y }; };
     const from = pt(e), orig = { ...cur[i] };
     const dist0 = Math.hypot(from.x - orig.cx, from.y - orig.cy) || 1;
-    let moved = false;
+    let moved = false, hoverTarget = null;
+    const setHover = j => { if (j === hoverTarget) return; if (hoverTarget != null) groups[hoverTarget].classList.remove("target"); hoverTarget = j; if (j != null) groups[j].classList.add("target"); };
     dragging = true;
     target.setPointerCapture?.(e.pointerId);
     target.onpointermove = ev => {
@@ -125,6 +126,10 @@ export async function renderOverlay() {
       else if (mode === "scale") resize(c, orig, orig.pw * Math.hypot(q.x - orig.cx, q.y - orig.cy) / dist0);
       else c.rot = Math.max(-45, Math.min(45, Math.round(Math.atan2(-(q.x - orig.cx), q.y - orig.cy) * 180 / Math.PI * 2) / 2));
       clampInside(i, orig); moved = true; draw(i); label();
+      if (mode === "move" && !ctx.free) {  // show which photo would be replaced
+        const j = cur.findIndex((o, k) => k !== i && overFrame(c, o, framed));
+        setHover(j >= 0 ? j : null);
+      }
     };
     target.onpointerup = target.onpointercancel = () => {
       target.onpointermove = target.onpointerup = target.onpointercancel = null;

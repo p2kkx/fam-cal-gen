@@ -41,9 +41,14 @@ const png = (w, h, color) => new Promise(r => { const c = Object.assign(document
   if ($("lay-rot-v").getBoundingClientRect().width !== w0 || $("lay-portrait").getBoundingClientRect().left !== x0r) throw new Error("rotation label changes the layout");
   $("lay-rot").value = 0; $("lay-rot").dispatchEvent(new Event("input"));
 
-  // while automatic/template arrangement is active, dragging a photo onto another one swaps them instead of moving freely
+  // while automatic/template arrangement is active, dragging a photo onto another one highlights it, then swaps them on drop
   const idsBefore = [...project().slots["03"]];
-  drag(g0(), centre(photos().find(g => g.dataset.i === "1")));
+  const g1 = photos().find(g => g.dataset.i === "1"), [gx, gy] = centre(g0()), [tx, ty] = centre(g1);
+  g0().setPointerCapture = () => {};
+  g0().dispatchEvent(ev("pointerdown", { clientX: gx, clientY: gy }));
+  g0().dispatchEvent(ev("pointermove", { clientX: tx, clientY: ty }));
+  if (!g1.classList.contains("target")) throw new Error("hovered photo should be highlighted");
+  g0().dispatchEvent(ev("pointerup", { clientX: tx, clientY: ty }));
   await until(() => project().slots["03"][0] === idsBefore[1] && project().slots["03"][1] === idsBefore[0], "drag onto another photo swaps them");
   if (project().layouts) throw new Error("swapping must not store a layout");
   await settled();
