@@ -102,4 +102,4 @@ main { position: relative; }
 #slots.cover { grid-template-columns: 1fr; }
 #slots.month .slot { font-size: 16px; }
 
-#lay-size-v, #lay-rot-v { display: inline-block; min-width: 7ch; text-align: right; font-variant-numeric: tabular-nums; }  /* fixed width: the controls behind do not jump */
+#lay-size-v, #lay-rot-v { display: inline-block; min-width: 7ch; text-align: left; font-variant-numeric: tabular-nums; }  /* fixed width: the controls behind do not jump */
