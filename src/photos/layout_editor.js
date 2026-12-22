@@ -4,7 +4,7 @@
 import { state, update } from "../app.js";
 import { getPhoto } from "../store.js";
 import { geom } from "../viewer.js";
-import { autoLayout, frameSize, photoHeight, shownIds, frameColor, area } from "./layout.js";
+import { autoLayout, frameSize, photoHeight, shownIds, frameColor, area, calHeight } from "./layout.js";
 import { cropBox, cropDpi } from "./crop_math.js";
 import { templateOf } from "./templates.js";
 import { focusCrop } from "./tray.js";
@@ -15,7 +15,6 @@ const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
 const MARGIN = 10, BIND = 20, ROT_ARM = 9, OVERHANG = 15;  // mm: side margin, binding clearance, rotation handle, how far a frame may stick out
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const CAL_H = 105;  // mm: calendar part below the artwork
 let AREA = area({});
 const TEX_W = 400;  // live pan/zoom preview texture width, px
 
@@ -124,7 +123,7 @@ export async function renderOverlay() {
 
   const framed = p.photo_frame === true;
   AREA = area(p);
-  const PAGE_H = AREA.h + CAL_H;
+  const PAGE_H = AREA.h + calHeight(p);
   const frameFill = frameColor(p, page);
   const custom = p.layouts?.[page]?.length === ids.length;
   const cur = norm((custom ? p.layouts[page] : autoLayout(ids.length, framed, AREA)).map(b => ({ ...b })));

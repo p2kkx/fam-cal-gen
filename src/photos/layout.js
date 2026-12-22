@@ -1,7 +1,9 @@
 // Automatic photo arrangement: JS mirror of render_core.photo_layout (tests/layout_parity.test.js keeps them equal).
 // Photos are {cx, cy, pw, rot}: centre of the frame in mm from the bottom left of the artwork area, photo width, tilt in degrees.
-/** Artwork area (mm) of a page; the calendar part below it is 105 mm high in both formats (render_core.py). */
-export const area = p => (p.orientation === "landscape" ? { w: 420, h: 192 } : { w: 297, h: 315 });
+/** Height (mm) of the calendar part at the bottom of a page. */
+export const calHeight = p => p.cal_height ?? 105;
+/** Artwork area (mm) of a page: everything above the calendar part. */
+export const area = p => (p.orientation === "landscape" ? { w: 420, h: 297 - calHeight(p) } : { w: 297, h: 420 - calHeight(p) });
 export const backgroundAspect = p => (area(p).w + 6) / (area(p).h + 3);  // backgrounds run into the bleed
 export const FRAME = { framed: { side: 4, top: 5.5, bot: 10 }, plain: { side: 0, top: 0, bot: 0 } };
 const GAP = 6;

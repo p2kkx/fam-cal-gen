@@ -1,4 +1,6 @@
 import os
+import re
+import subprocess
 import sys
 import unittest
 from datetime import date
@@ -40,6 +42,33 @@ class RenderCore(unittest.TestCase):
     def test_missing_photos_still_render(self):
         pdf = render_core.render_pdf(default_project(), ["05"], "/nonexistent")
         self.assertIn("Pages:           1", pdfinfo(write_tmp(pdf)))
+
+
+class CalendarHeight(unittest.TestCase):
+    def test_all_notes_fit_below_the_weeks_in_a_small_calendar(self):
+        busy = [{"name": f"Geburtstag von Person Nummer{d}", "date": f"2027-05-{d:02d}", "holiday": False} for d in range(1, 32)]
+        busy.append({"name": "Sehr " + "langer " * 60 + "Termin", "date": "2027-05-31", "holiday": False})
+        for orientation in ("portrait", "landscape"):
+            for height in (65, 80, 105):
+                for holidays in (default_project()["holidays"], busy):
+                    project = {**default_project(), "holidays": holidays, "orientation": orientation, "cal_height": height}
+                    pdf = write_tmp(render_core.render_pdf(project, ["05"], "/nonexistent"))  # May 2027 spans six weeks
+                    html = subprocess.run(["pdftotext", "-bbox", pdf, "-"], capture_output=True, text=True, check=True).stdout
+                    page_w, page_h = map(float, re.search(r'<page width="([\d.]+)" height="([\d.]+)"', html).groups())
+                    words = [(*map(float, m[:4]), m[4]) for m in re.findall(r'xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">([^<]*)<', html)]
+                    weeks_end = max(w[3] for w in words if w[4] == "KW")
+                    notes = [w for w in words if w[1] > weeks_end - 3]
+                    case = (orientation, height, len(holidays))
+                    text = " ".join(w[4] for w in notes)
+                    if holidays is busy:
+                        for d in range(1, 32):
+                            self.assertRegex(text, rf"Nummer{d}\b", case)
+                        self.assertEqual(text.count("langer"), 60, case)
+                    else:
+                        self.assertIn("Pfingstmontag", text, case)
+                    edge = 8.5 + 3 * render_core.MM  # bleed plus 3 mm
+                    self.assertLess(max(w[3] for w in notes), page_h - edge, case)
+                    self.assertLess(max(w[2] for w in notes), page_w - edge, case)
 
 
 class Backgrounds(unittest.TestCase):

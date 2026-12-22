@@ -55,6 +55,16 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   format.value = "landscape"; fire(format, "change");
   await until(() => app().orientation === "landscape", "format saved");
   await until(() => { const v = doc().getElementById("view"); return v.width > v.height; }, "landscape preview", 60000);
+  const height = doc().getElementById("cal-height"), look = () => doc().getElementById("view").toDataURL();
+  await until(() => !win().calGen.previewPending(), "preview settled");
+  const before = look();
+  win().calGen.update(p => { p.layouts = { "03": [{ cx: 100, cy: 96, pw: 60, rot: 5 }] }; });
+  height.value = "70"; fire(height);
+  await until(() => app().cal_height === 70 && doc().getElementById("cal-height-label").textContent === "70 mm", "calendar height saved");
+  await sleep(100);
+  await until(() => !win().calGen.previewPending(), "calendar height rendered", 60000);
+  if (look() === before) throw new Error("the preview must show the new calendar height");
+  if (Math.abs(app().layouts["03"][0].cy - 113.5) > 0.01) throw new Error("hand-placed photo must keep its relative height");
   const year = doc().getElementById("project-year");
   year.value = "2028"; fire(year);
   await until(() => app().year === 2028, "year changed");

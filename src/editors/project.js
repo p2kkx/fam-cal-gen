@@ -2,6 +2,8 @@ import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
 import { toggleSidebarSide } from "../resizer.js";
+import { area, calHeight } from "../photos/layout.js";
+import { templateOf, templateItems, templatesFor } from "../photos/templates.js";
 
 const TEXT_FONTS = { sans: "Klar (DejaVu Sans)", serif: "Klassisch (DejaVu Serif)", quicksand: "Rund (Quicksand)" };
 const TITLE_FONTS = { ...TEXT_FONTS, patrick: "Handschrift (Patrick Hand)", pacifico: "Schwungvoll (Pacifico)", greatvibes: "Elegant (Great Vibes)", amatic: "Schmal (Amatic SC)" };
@@ -21,6 +23,8 @@ export const projectSection = {
           <label>Seitenformat (DIN A3)<select id="project-format">
             <option value="portrait" ${landscape ? "" : "selected"}>Hochformat</option>
             <option value="landscape" ${landscape ? "selected" : ""}>Querformat</option></select></label>
+          <label>Höhe des Kalendariums: <span id="cal-height-label"></span>
+            <input id="cal-height" type="range" min="65" max="105" step="1" value="${calHeight(project)}"></label>
           <label>Schrift für Titel und Monatsnamen<select id="font-title">${options(TITLE_FONTS, project.fonts?.title || "sans")}</select></label>
           <label>Schrift im Kalender<select id="font-text">${options(TEXT_FONTS, project.fonts?.text || "sans")}</select></label>
           <fieldset class="group"><legend>Farben</legend>
@@ -44,6 +48,17 @@ export const projectSection = {
       }
       update(p => { p.orientation = format.value; delete p.layouts; });
     };
+    const height = box.querySelector("#cal-height"), showHeight = () => { box.querySelector("#cal-height-label").textContent = `${height.value} mm`; };
+    showHeight();
+    height.oninput = () => update(p => {
+      showHeight();
+      const before = area(p), framed = p.photo_frame === true;
+      const found = Object.entries(p.layouts || {}).map(([page, lay]) => [page, lay, templateOf(lay, framed, before)]);
+      p.cal_height = Number(height.value);
+      const after = area(p);
+      for (const [page, lay, t] of found)  // templates fill the new area, hand-placed photos keep their size and relative height
+        p.layouts[page] = t >= 0 ? templateItems(templatesFor(lay.length)[t], framed, after) : lay.map(b => ({ ...b, cy: b.cy * after.h / before.h }));
+    });
     const name = box.querySelector("#project-name"), year = box.querySelector("#project-year"), status = box.querySelector("#year-status");
     name.oninput = () => update(p => { p.name = name.value; });
     let timer;

@@ -22,7 +22,6 @@ from reportlab.pdfgen import canvas
 rl_config.useA85 = 0  # ASCII85 for image streams is pure Python (very slow, +25 % size); binary streams are valid PDF
 
 MM = 72 / 25.4
-CAL_H = 105 * MM  # height of the calendar part at the bottom, the same in both formats
 BLEED = 3 * MM  # SAXOPRINT Monatskalender: edge-to-edge content runs into this
 BINDING = 20 * MM  # SAXOPRINT: keep content this far from the Wire-O binding at the top edge
 JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
@@ -34,11 +33,12 @@ DEFAULT_COLORS = {"accent": "#C0703A"}  # Sundays; optional "weekday": names and
 DEFAULT_BACKGROUND = {"pattern": "twigs", "base": "#F1E2C6", "color": "#D2A35C", "opacity": 0.5, "scale": 1.0}
 
 
-def set_print(p, orientation="portrait"):
+def set_print(p, orientation="portrait", cal_height=105):
     """Apply page format and print settings (missing keys use DEFAULT_PRINT)."""
-    global PAGE_W, PAGE_H, ART_H, BLEED, BINDING, JPEG_QUALITY
+    global PAGE_W, PAGE_H, CAL_H, ART_H, BLEED, BINDING, JPEG_QUALITY
     p = {**DEFAULT_PRINT, **(p or {})}
     PAGE_W, PAGE_H = (420 * MM, 297 * MM) if orientation == "landscape" else (297 * MM, 420 * MM)  # trimmed DIN A3
+    CAL_H = cal_height * MM  # calendar part at the bottom, 65 to 105 mm
     ART_H = PAGE_H - CAL_H
     BLEED, BINDING, JPEG_QUALITY = p["bleed_mm"] * MM, p["binding_mm"] * MM, int(p["jpeg_quality"])
 
@@ -497,20 +497,34 @@ def draw_cover(c, year, name, bg, art_dir, title_font, f_reg):
     title, size = name if spacing == 0 else case(name), 36 * factor
     while size > 14 and c.stringWidth(title, font, size) + 4 * spacing * (len(title) - 1) > PAGE_W - 30 * MM:
         size -= 1
-    spaced(c, PAGE_W / 2, CAL_H - 45 * MM, title, font, size, 4 * spacing)
-    spaced(c, PAGE_W / 2, CAL_H - 70 * MM, str(year), f_reg, 42, 10)
+    spaced(c, PAGE_W / 2, CAL_H * (1 - 45 / 105), title, font, size, 4 * spacing)
+    spaced(c, PAGE_W / 2, CAL_H * (1 - 70 / 105), str(year), f_reg, 42, 10)
 
 
 def wrap(c, parts, font, size, width):
-    """Join parts with " | " into lines no wider than width."""
+    """Join parts with " | " into lines no wider than width; a part that is too long itself breaks between words."""
     lines = []
     for part in parts:
-        joined = f"{lines[-1]} | {part}" if lines else part
-        if lines and c.stringWidth(joined, font, size) <= width:
-            lines[-1] = joined
-        else:
-            lines.append(part)
+        pieces = part.split() if c.stringWidth(part, font, size) > width else [part]
+        for k, piece in enumerate(pieces):
+            joined = f"{lines[-1]}{' ' if k else ' | '}{piece}" if lines else piece
+            if lines and c.stringWidth(joined, font, size) <= width:
+                lines[-1] = joined
+            else:
+                lines.append(piece)
     return lines
+
+
+def fit_calendar(c, notes, font, width, first_y, weeks):
+    """(note lines, note size, row height) so that the weeks and all notes fit below first_y, the baseline of the first week."""
+    size = 8.5
+    while True:
+        lines = wrap(c, notes, font, size, width)
+        notes_top = 5 * MM + max(0, len(lines) - 1) * size * 1.25 + (0.75 * size if lines else 0)
+        rowh = min(9 * MM, (first_y - notes_top - 4 * MM) / (weeks - 1))
+        if (rowh >= 5 * MM and (len(lines) <= 3 or size <= 5)) or size <= 3:
+            return lines, size, rowh
+        size -= 0.5
 
 
 def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold):
@@ -523,20 +537,22 @@ def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold
     weekday = HexColor(colors["weekday"]) if colors.get("weekday") else None  # not chosen: grey names, dark numbers
     c.setFillColor(ink)
     font, factor, spacing, case = title_style(title_font)
-    spaced(c, PAGE_W / 2, CAL_H - 17 * MM, case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor, 6 * spacing)
+    spaced(c, PAGE_W / 2, CAL_H * (1 - 17 / 105), case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor, 6 * spacing)
 
     colw = 33 * MM
     gx = (PAGE_W - 7 * colw - 20 * MM) / 2  # seven days plus the week numbers
     rights = [gx + i * colw + 24 * MM for i in range(7)]
-    head_y = CAL_H - 29 * MM
+    head_y = CAL_H * (1 - 29 / 105)
     c.setFont(f_reg, 9)
     for i, wd in enumerate(WEEKDAYS):
         c.setFillColor(sunday if i == 6 else weekday or grey)
         c.drawRightString(rights[i], head_y, wd)
 
     weeks = calendar.Calendar().monthdatescalendar(year, month)
-    notes = []
-    top, rowh = head_y - 10 * MM, 9 * MM
+    notes = [f"{d.day} {name}" for week in weeks for d in week if d.month == month for name, _ in ev.get(d, [])]
+    top = CAL_H * (1 - 39 / 105)
+    lines, size, rowh = fit_calendar(c, notes, f_reg, PAGE_W - 2 * gx, top, len(weeks))
+    day_size = min(17, rowh / MM * 2.4)
     for r, week in enumerate(weeks):
         y = top - r * rowh
         for i, d in enumerate(week):
@@ -545,18 +561,12 @@ def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold
             items = ev.get(d, [])
             holiday = any(h for _, h in items)
             c.setFillColor(sunday if i == 6 else weekday or (HexColor("#000000") if holiday else ink))
-            c.setFont(f_bold if holiday else f_reg, 17)
+            c.setFont(f_bold if holiday else f_reg, day_size)
             c.drawRightString(rights[i], y, str(d.day))
-            notes += [f"{d.day} {name}" for name, _ in items]
         c.setFillColor(grey)
         c.setFont(f_reg, 10)
         c.drawString(rights[6] + 14 * MM, y, f"KW {week[0].isocalendar()[1]}")
 
-    size = 8.5
-    lines = wrap(c, notes, f_reg, size, PAGE_W - 2 * gx)
-    while len(lines) > 3 and size > 5:
-        size -= 0.5
-        lines = wrap(c, notes, f_reg, size, PAGE_W - 2 * gx)
     c.setFillColor(ink)
     c.setFont(f_reg, size)
     for k, line in enumerate(lines):
@@ -570,7 +580,7 @@ def render_pdf(project, pages, img_root, preview=False):
     global IMG, PREVIEW, PHOTO_FRAME, PHOTO_LAYOUTS, JPEG_QUALITY
     IMG = project.get("img") or {"images": {}}
     year = int(project["year"])
-    set_print(project.get("print"), project.get("orientation"))
+    set_print(project.get("print"), project.get("orientation"), project.get("cal_height", 105))
     PREVIEW = preview
     PHOTO_FRAME = project.get("photo_frame", False)
     PHOTO_LAYOUTS = project.get("layouts") or {}

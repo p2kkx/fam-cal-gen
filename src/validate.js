@@ -56,6 +56,7 @@ export function validateProject(p) {
   }
   if (p.fonts !== undefined) check(isObj(p.fonts) && Object.entries(p.fonts).every(([k, v]) => ["title", "text"].includes(k) && FONT_KEYS.includes(v)));
   if (p.orientation !== undefined) check(p.orientation === "portrait" || p.orientation === "landscape");
+  if (p.cal_height !== undefined) check(int(p.cal_height, 65, 105));
   check(isObj(p.slots) && Object.values(p.slots).every(a => Array.isArray(a) && a.length <= 12 && a.every(x => x === null || str(x, 40))));
   check(isObj(p.photos));
   for (const ph of Object.values(p.photos)) {
