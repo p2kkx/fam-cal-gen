@@ -80,7 +80,7 @@ label .hint { display: block; font-weight: 400; margin-top: 2px; }
 .row .colors { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
 .slider { display: inline-flex; align-items: center; gap: 8px; }
 .slider input { width: 120px; }
-.slider output { width: 2.5em; text-align: right; color: #555; }
+.slider output { width: 2.5em; text-align: right; color: #555; white-space: nowrap; }
 fieldset.group { border: 1px solid #ddd; border-radius: 6px; margin: 10px 0; padding: 2px 12px 8px; background: #fff; }
 fieldset.group legend { font-weight: 600; padding: 0 6px; }
 #bg-scope { display: flex; gap: 4px; margin: 8px 0; }
