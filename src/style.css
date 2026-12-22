@@ -120,9 +120,9 @@ main { position: relative; }
   body.collapsed #nav button.active::after { content: " ▾"; }
   #panel { order: 3; flex: none; overflow-x: auto; }
   body.collapsed #panel { display: none; }
-  #nav::before, #nav::after { box-sizing: border-box; position: sticky; z-index: 1; flex: none; display: none; align-items: center; width: 40px; font-size: 24px; font-weight: 700; color: #3b7fc4; pointer-events: none; }
-  #nav::before { content: "‹"; left: 0; margin-right: -40px; padding-left: 6px; background: linear-gradient(to right, #fafafa 45%, #fafafa00); }
-  #nav::after { content: "›"; right: 0; margin-left: -40px; justify-content: flex-end; padding-right: 6px; background: linear-gradient(to left, #fafafa 45%, #fafafa00); }
+  #nav::before, #nav::after { box-sizing: border-box; position: sticky; z-index: 1; flex: none; display: none; align-items: center; width: 48px; font-size: 34px; font-weight: 700; color: #3b7fc4; pointer-events: none; }
+  #nav::before { content: "‹"; left: 0; margin-right: -48px; padding-left: 12px; background: linear-gradient(to right, #fafafa 45%, #fafafa00); }
+  #nav::after { content: "›"; right: 0; margin-left: -48px; justify-content: flex-end; padding-right: 12px; background: linear-gradient(to left, #fafafa 45%, #fafafa00); }
   #nav.more-left::before, #nav.more-right::after { display: flex; }
   #pager { order: 4; }
   #resizer { display: none; }
