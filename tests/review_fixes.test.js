@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { placements, buildImg, backgroundPlacements } from "../src/photos/sync.js";
+import { growLayout } from "../src/photos/layout.js";
 import { validateProject } from "../src/validate.js";
 import { ruleDate, parseRule } from "../src/rules.js";
 import { replacePublicHolidays } from "../src/holidays_api.js";
@@ -8,6 +9,24 @@ import { esc } from "../src/dom.js";
 
 const bg = () => ({ pattern: "twigs", base: "#ffffff", color: "#000000", opacity: 0.5, scale: 1 });
 const base = () => ({ name: "K", year: 2027, holidays: [], background: bg(), slots: {}, photos: {} });
+
+test("growLayout extends a custom layout by one item instead of losing it when a photo is added", () => {
+  const p = { orientation: "portrait", photo_frame: false, slots: { "03": ["a", "b"] }, photos: { a: {}, b: {} },
+    layouts: { "03": [{ cx: 50, cy: 60, pw: 90, rot: 0, z: 0 }, { cx: 150, cy: 60, pw: 90, rot: 0, z: 1 }] } };
+  const before = p.layouts["03"].map(b => ({ ...b }));
+  p.slots["03"].push("c"); p.photos.c = {};
+  growLayout(p, "03");
+  assert.equal(p.layouts["03"].length, 3);
+  assert.deepEqual(p.layouts["03"].slice(0, 2), before);  // the existing two keep their spot
+  // adding more than one at once, or with no layout yet, is left to "Automatisch"
+  const q = { orientation: "portrait", photo_frame: false, slots: { "03": ["a", "b", "c", "d"] }, photos: { a: {}, b: {}, c: {}, d: {} },
+    layouts: { "03": [{ cx: 50, cy: 60, pw: 90, rot: 0, z: 0 }, { cx: 150, cy: 60, pw: 90, rot: 0, z: 1 }] } };
+  growLayout(q, "03");
+  assert.equal(q.layouts["03"].length, 2);
+  const r = { orientation: "portrait", photo_frame: false, slots: { "03": ["a"] }, photos: { a: {} } };
+  growLayout(r, "03");
+  assert.equal(r.layouts, undefined);
+});
 
 test("a disabled cover photo is neither written nor listed", () => {
   const p = { slots: { cover: ["a"], "03": ["b", null, null, null] }, photos: { a: { crop: { disabled: true } }, b: {} } };
