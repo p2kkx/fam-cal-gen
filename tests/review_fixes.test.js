@@ -34,6 +34,28 @@ test("a disabled cover photo is neither written nor listed", () => {
   assert.equal(buildImg(p).cover, undefined);
 });
 
+test("buildImg forwards flip_h/flip_v, but only when set", () => {
+  const p = { slots: { "03": ["a", "b"] }, photos: { a: { crop: { flip_h: true } }, b: {} } };
+  assert.equal(buildImg(p).images["03_maerz/01_a.jpg"].flip_h, true);
+  assert.equal("flip_v" in buildImg(p).images["03_maerz/01_a.jpg"], false);
+  assert.equal("flip_h" in buildImg(p).images["03_maerz/02_b.jpg"], false);
+});
+
+test("buildImg treats the cover like a month: several photos, numbered paths, disabled ones left out", () => {
+  const p = { slots: { cover: ["a", "b", "c"] }, photos: { a: {}, b: { crop: { disabled: true } }, c: {} } };
+  const img = buildImg(p).images;
+  assert.ok(img["cover/01_a.jpg"]);
+  assert.equal(img["cover/02_b.jpg"], undefined);  // disabled: left out, like a disabled month photo
+  assert.ok(img["cover/03_c.jpg"]);
+});
+
+test("shownIds and photoAspect no longer special-case the cover page", async () => {
+  const { shownIds, photoAspect } = await import("../src/photos/layout.js");
+  const p = { slots: { cover: ["a", "b"] }, photos: { a: {}, b: {} } };
+  assert.deepEqual(shownIds(p, "cover"), ["a", "b"]);
+  assert.equal(photoAspect(p, "cover", "a"), 3 / 2);  // same fallback aspect as a month photo without a custom layout
+});
+
 test("validateProject rejects markup in dates, bad colours and wrong types", () => {
   assert.doesNotThrow(() => validateProject(base()));
   const bad = fn => { const p = base(); fn(p); assert.throws(() => validateProject(p), /Sicherungsdatei/); };
@@ -84,8 +106,8 @@ test("validateProject accepts background ids and crops and rejects anything else
 });
 
 test("validateProject accepts the Sunday colour and rejects bad ones", () => {
-  const p = base(); p.colors = { accent: "#C0703A" }; assert.doesNotThrow(() => validateProject(p));
-  for (const bad of [{ accent: "red" }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+  const p = base(); p.colors = { accent: "#C0703A", weekday: "#112233" }; assert.doesNotThrow(() => validateProject(p));
+  for (const bad of [{ accent: "red" }, { accent: "#C0703A", weekday: "red" }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
 
 test("up to 12 slots per month are mapped to files 01_..12_", () => {
@@ -99,6 +121,8 @@ test("validateProject: 12 slots and photo_frame are fine, 13 slots or a non-bool
   assert.doesNotThrow(() => validateProject(ok));
   const nine = base(); nine.slots = { "03": Array(13).fill(null) }; assert.throws(() => validateProject(nine), /Sicherungsdatei/);
   const bad = base(); bad.photo_frame = "yes"; assert.throws(() => validateProject(bad), /Sicherungsdatei/);
+  const colored = base(); colored.background = { ...bg(), frame_color: "#112233" }; assert.doesNotThrow(() => validateProject(colored));
+  const badColor = base(); badColor.background = { ...bg(), frame_color: "red" }; assert.throws(() => validateProject(badColor), /Sicherungsdatei/);
 });
 
 test("photoWidthMm follows the number of photos, the frame switch and the format", async () => {
@@ -107,8 +131,8 @@ test("photoWidthMm follows the number of photos, the frame switch and the format
   assert.equal(photoWidthMm(mk(1), "03"), 273);
   assert.ok(photoWidthMm(mk(8), "03") < photoWidthMm(mk(4), "03"));
   assert.ok(photoWidthMm(mk(4, { photo_frame: true }), "03") < photoWidthMm(mk(4), "03"));
-  assert.equal(photoWidthMm(mk(1), "cover"), 303);
-  assert.equal(photoWidthMm(mk(1, { orientation: "landscape" }), "cover"), 426);
+  const cover = { slots: { cover: ["a"] }, photos: { a: {} } };
+  assert.equal(photoWidthMm(cover, "cover"), photoWidthMm(mk(1), "03"));  // the cover is arranged like a month
 });
 
 test("validateProject: hand-placed layouts", () => {
@@ -117,4 +141,9 @@ test("validateProject: hand-placed layouts", () => {
   for (const bad of [{ "13": [{ cx: 1, cy: 1, pw: 90, rot: 0 }] }, { "03": [] }, { "03": [{ cx: 1, cy: 1, pw: 5, rot: 0 }] }, { "03": [{ cx: "a", cy: 1, pw: 90, rot: 0 }] }, { "03": [{ cx: 1, cy: 1, pw: 90, rot: 90 }] }]) {
     const p = base(); p.layouts = bad; assert.throws(() => validateProject(p), /Sicherungsdatei/);
   }
+});
+
+test("a hand-made cover arrangement survives a backup", () => {
+  const p = base(); p.layouts = { cover: [{ cx: 1, cy: 1, pw: 100, rot: 0 }] };
+  assert.doesNotThrow(() => validateProject(p));
 });

@@ -1,6 +1,7 @@
 import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
+import { toggleSidebarSide } from "../resizer.js";
 
 const TEXT_FONTS = { sans: "Klar (DejaVu Sans)", serif: "Klassisch (DejaVu Serif)", quicksand: "Rund (Quicksand)" };
 const TITLE_FONTS = { ...TEXT_FONTS, patrick: "Handschrift (Patrick Hand)", pacifico: "Schwungvoll (Pacifico)", greatvibes: "Elegant (Great Vibes)", amatic: "Schmal (Amatic SC)" };
@@ -11,18 +12,30 @@ export const projectSection = {
   render(box, { project, update }) {
     const landscape = project.orientation === "landscape";
     box.innerHTML = `
-      <h2>Projekt</h2>
-      <label>Name des Kalenders (Titelseite)<input id="project-name" type="text" value="${esc(project.name)}"></label>
-      <label>Jahr<input id="project-year" type="number" min="2000" max="2100" value="${esc(project.year)}"></label>
-      <p id="year-status" class="hint" role="status"></p>
-      <label>Seitenformat (DIN A3)<select id="project-format">
-        <option value="portrait" ${landscape ? "" : "selected"}>Hochformat</option>
-        <option value="landscape" ${landscape ? "selected" : ""}>Querformat</option></select></label>
-      <label>Schrift für Titel und Monatsnamen<select id="font-title">${options(TITLE_FONTS, project.fonts?.title || "sans")}</select></label>
-      <label>Schrift im Kalender<select id="font-text">${options(TEXT_FONTS, project.fonts?.text || "sans")}</select></label>
-      <label class="row"><span>Farbe der Sonntage</span><input type="color" id="accent" value="${esc((project.colors || DEFAULT_COLORS).accent.toLowerCase())}"></label>`;
+      <div class="project-fill">
+        <div>
+          <h2>Projekt</h2>
+          <label>Name des Kalenders (Titelseite)<input id="project-name" type="text" value="${esc(project.name)}"></label>
+          <label>Jahr<input id="project-year" type="number" min="2000" max="2100" value="${esc(project.year)}"></label>
+          <p id="year-status" class="hint" role="status"></p>
+          <label>Seitenformat (DIN A3)<select id="project-format">
+            <option value="portrait" ${landscape ? "" : "selected"}>Hochformat</option>
+            <option value="landscape" ${landscape ? "selected" : ""}>Querformat</option></select></label>
+          <label>Schrift für Titel und Monatsnamen<select id="font-title">${options(TITLE_FONTS, project.fonts?.title || "sans")}</select></label>
+          <label>Schrift im Kalender<select id="font-text">${options(TEXT_FONTS, project.fonts?.text || "sans")}</select></label>
+          <fieldset class="group"><legend>Farben</legend>
+            <label class="row"><span>Farbe der Werktage</span><input type="color" id="weekday"></label>
+            <label class="row"><span>Farbe der Sonntage</span><input type="color" id="accent"></label>
+            <p class="actions"><button id="reset-colors">Farben zurücksetzen</button></p>
+          </fieldset>
+        </div>
+        <p><button id="toggle-side">Seitenleiste nach links/rechts</button></p>
+      </div>`;
+    const fill = () => { for (const k of ["weekday", "accent"]) box.querySelector(`#${k}`).value = ({ ...DEFAULT_COLORS, ...project.colors })[k].toLowerCase(); };
+    fill();
+    for (const k of ["weekday", "accent"]) box.querySelector(`#${k}`).oninput = e => update(p => { p.colors = { ...p.colors, accent: p.colors?.accent || DEFAULT_COLORS.accent, [k]: e.target.value }; });
+    box.querySelector("#reset-colors").onclick = () => { update(p => { p.colors = { accent: DEFAULT_COLORS.accent }; }); fill(); };
     for (const k of ["title", "text"]) box.querySelector(`#font-${k}`).onchange = e => update(p => { p.fonts = { ...p.fonts, [k]: e.target.value }; });
-    box.querySelector("#accent").oninput = e => update(p => { p.colors = { accent: e.target.value }; });
     const format = box.querySelector("#project-format");
     format.onchange = () => {
       if (project.layouts && Object.keys(project.layouts).length && !confirm("Eigene Fotoanordnungen passen nicht zum anderen Format und werden zurückgesetzt. Fortfahren?")) {
@@ -51,5 +64,6 @@ export const projectSection = {
         }
       }, 500);
     };
+    box.querySelector("#toggle-side").onclick = toggleSidebarSide;
   },
 };

@@ -2,7 +2,7 @@
 // Photos are {cx, cy, pw, rot}: centre of the frame in mm from the bottom left of the artwork area, photo width, tilt in degrees.
 /** Artwork area (mm) of a page; the calendar part below it is 105 mm high in both formats (render_core.py). */
 export const area = p => (p.orientation === "landscape" ? { w: 420, h: 192 } : { w: 297, h: 315 });
-export const coverAspect = p => (area(p).w + 6) / (area(p).h + 3);  // cover picture and backgrounds run into the bleed
+export const backgroundAspect = p => (area(p).w + 6) / (area(p).h + 3);  // backgrounds run into the bleed
 export const FRAME = { framed: { side: 4, top: 5.5, bot: 10 }, plain: { side: 0, top: 0, bot: 0 } };
 const GAP = 6;
 const TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5, 1.5, -2.5, 2.5, -2.0];
@@ -35,8 +35,8 @@ export function frameSize(pw, framed, portrait = false, ph) {
   return { w: pw + 2 * f.side, h: photoHeight(pw, portrait, ph) + f.top + f.bot, ...f };
 }
 
-/** Photo ids shown on a month page, in print order (empty slots are skipped, like the renderer does). */
-export const shownIds = (p, page) => (page === "cover" ? [] : (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 12));
+/** Photo ids shown on a page ("cover" or a month), in print order (empty slots are skipped, like the renderer does). */
+export const shownIds = (p, page) => (p.slots[page] || []).filter(id => id && p.photos[id] && !p.photos[id].crop?.disabled).slice(0, 12);
 
 /** The hand-placed layout item of a photo, or null while the month is arranged automatically. */
 export function layoutItem(p, page, id) {
@@ -46,7 +46,6 @@ export function layoutItem(p, page, id) {
 
 /** Crop aspect (width / height) of a photo on its page. */
 export function photoAspect(p, page, id) {
-  if (page === "cover") return coverAspect(p);
   const item = layoutItem(p, page, id);
   return item ? item.pw / photoHeight(item.pw, item.portrait, item.ph) : 3 / 2;
 }
@@ -58,3 +57,6 @@ export function growLayout(p, page) {
   const lay = p.layouts?.[page], n = shownIds(p, page).length;
   if (lay && lay.length === n - 1) p.layouts[page] = [...lay, autoLayout(n, p.photo_frame === true, area(p))[n - 1]];
 }
+
+/** Photo frame colour of a page: part of its background, like in render_core.draw_photos. */
+export const frameColor = (p, page) => (p.month_backgrounds?.[page] || p.background).frame_color || "#ffffff";

@@ -129,6 +129,38 @@ class Colors(unittest.TestCase):
         self.assertEqual(base, page_of(default_project(), "03"))
 
 
+    def test_weekday_colour(self):
+        base = page_of(default_project(), "03")
+        self.assertNotEqual(base, page_of({**default_project(), "colors": {"accent": "#C0703A", "weekday": "#0000FF"}}, "03"))
+        self.assertEqual(base, page_of({**default_project(), "colors": {"accent": "#C0703A"}}, "03"))
+
+
+class PhotoLook(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from PIL import Image
+        cls.root = tempfile.mkdtemp()
+        im = Image.new("RGB", (900, 600), (255, 0, 0))
+        im.paste((0, 0, 255), (450, 0, 900, 600))  # left half red, right half blue
+        for folder in ("cover", "03_maerz"):
+            os.makedirs(os.path.join(cls.root, folder))
+            im.save(os.path.join(cls.root, folder, "01_a.jpg"))
+
+    def test_frame_colour_belongs_to_the_background_of_the_page(self):
+        project = {**default_project(), "photo_frame": True}
+        for page in ("cover", "03"):
+            own = {**project, "month_backgrounds": {page: {"frame_color": "#00FF00"}}}
+            self.assertNotEqual(page_of(project, page, self.root), page_of(own, page, self.root))
+            self.assertEqual(page_of({**project, "background": {"frame_color": "#FFFFFF"}}, page, self.root), page_of(project, page, self.root))
+
+    def test_mirrored_photo(self):
+        project = {**default_project(), "photo_frame": False}
+        self.assertGreater(pixel(page_of(project, "03", self.root), 0.2, 0.4)[0], 200)
+        project["img"] = {"images": {"03_maerz/01_a.jpg": {"flip_h": True}}}
+        self.assertGreater(pixel(page_of(project, "03", self.root), 0.2, 0.4)[2], 200)
+
+
 class FontsAndTemplates(unittest.TestCase):
     def test_every_font_renders_and_looks_different(self):
         looks = {page_of({**default_project(), "fonts": {"title": k, "text": k}}) for k in render_core.FONTS}

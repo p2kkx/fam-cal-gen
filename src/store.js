@@ -1,5 +1,5 @@
 // IndexedDB persistence: one project per browser (key "project") and the photo blobs (store "photos").
-export const DEFAULT_COLORS = { accent: "#C0703A" };  // same as render_core.py
+export const DEFAULT_COLORS = { accent: "#C0703A", weekday: "#2B2119" };  // same as render_core.py
 export const DEFAULT_BACKGROUND = { pattern: "twigs", base: "#F1E2C6", color: "#D2A35C", opacity: 0.5, scale: 1 };
 const DB = "fam-cal-gen";
 const open = () => new Promise((resolve, reject) => {
@@ -23,7 +23,7 @@ const json = async p => (await fetch(new URL("../" + p, import.meta.url))).json(
 
 export async function defaultProject() {
   const [cal, common] = await Promise.all(["defaults/calendar.json", "defaults/common_holiday.json"].map(json));
-  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", orientation: "portrait", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, colors: { ...DEFAULT_COLORS }, holidays: common.holidays, background: { ...DEFAULT_BACKGROUND }, month_backgrounds: {}, photo_frame: false, img: { images: {} }, slots: {}, photos: {} };
+  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", orientation: "portrait", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, colors: { accent: DEFAULT_COLORS.accent }, holidays: common.holidays, background: { ...DEFAULT_BACKGROUND }, month_backgrounds: {}, photo_frame: false, img: { images: {} }, slots: {}, photos: {} };
 }
 
 export async function loadProject() {

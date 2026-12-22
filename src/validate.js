@@ -33,7 +33,7 @@ function crop(c) {
   check(isObj(c));
   for (const [k, v] of Object.entries(c)) {
     if (k === "note") check(str(v, 1000));
-    else if (k === "disabled") check(typeof v === "boolean");
+    else if (["disabled", "flip_h", "flip_v"].includes(k)) check(typeof v === "boolean");
     else if (["rotate", "zoom", "offset_x", "offset_y"].includes(k)) check(num(v, -360, 360));
     else fail();
   }
@@ -43,6 +43,7 @@ function background(b) {
   check(isObj(b) && PATTERNS.includes(b.pattern) && colour(b.base) && colour(b.color) && num(b.opacity, 0, 1) && num(b.scale, 0.25, 4));
   if (b.image !== undefined) check(typeof b.image === "string" && b.image.startsWith("bg_") && (b.image === "bg_all" || PAGE.test(b.image.slice(3))));
   if (b.crop !== undefined) crop(b.crop);
+  if (b.frame_color !== undefined) check(colour(b.frame_color));
 }
 
 export function validateProject(p) {
@@ -61,13 +62,14 @@ export function validateProject(p) {
     check(isObj(ph) && str(ph.name) && str(ph.month, 8) && (ph.width === undefined || int(ph.width, 1, 100000)) && (ph.height === undefined || int(ph.height, 1, 100000)));
     if (ph.crop !== undefined) crop(ph.crop);
   }
-  if (p.colors !== undefined) check(isObj(p.colors) && colour(p.colors.accent));
+  if (p.colors !== undefined) check(isObj(p.colors) && colour(p.colors.accent) && (p.colors.weekday === undefined || colour(p.colors.weekday)));
   if (p.print !== undefined) { check(isObj(p.print)); for (const [k, v] of Object.entries(p.print)) check(["bleed_mm", "binding_mm", "jpeg_quality", "min_dpi"].includes(k) && num(v, 0, 1000)); }
   if (p.photo_frame !== undefined) check(typeof p.photo_frame === "boolean");
+  if (p.photo_frame_color !== undefined) check(colour(p.photo_frame_color));
   if (p.layouts !== undefined) {
     check(isObj(p.layouts));
     for (const [page, a] of Object.entries(p.layouts)) {
-      check(/^(0[1-9]|1[0-2])$/.test(page) && Array.isArray(a) && a.length >= 1 && a.length <= 12);
+      check(PAGE.test(page) && Array.isArray(a) && a.length >= 1 && a.length <= 12);
       for (const b of a) check(isObj(b) && num(b.cx, -100, 520) && num(b.cy, -100, 420) && num(b.pw, 10, 400) && (b.ph === undefined || num(b.ph, 5, 500)) && num(b.rot, -45, 45) && (b.portrait === undefined || typeof b.portrait === "boolean") && (b.z === undefined || int(b.z, 0, 11)));
     }
   }

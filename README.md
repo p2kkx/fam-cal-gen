@@ -41,6 +41,7 @@ Push to `main`; `.github/workflows/pages.yml` publishes the site to GitHub Pages
 | `render_core.py` | Calendar and pattern renderer: `render_pdf(project, pages, img_root)` |
 | `defaults/` | Default name and holidays |
 | `assets/patterns/` | Pattern thumbnails, rendered with `draw_background` |
+| `assets/cat/` | Cat sprites (from Ishiyumi, MIT) |
 | `vendor/` | reportlab 4.3.1 and chardet wheels (not in Pyodide), pdf.js |
 | `fonts/` | DejaVu, Quicksand, Patrick Hand, Pacifico, Great Vibes, Amatic SC (license files included), embedded in the PDF |
 

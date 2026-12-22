@@ -7,14 +7,14 @@ export const MAX_PHOTOS = 12;
 
 /** Printed width (mm) of the photos of a page, for the resolution warning. */
 export function photoWidthMm(project, page) {
-  if (page === "cover") return area(project).w + 6;
   const n = Math.max(1, Math.min(MAX_PHOTOS, enabledCount(project, page)));
   return autoLayout(n, project.photo_frame === true, area(project))[0].pw;
 }
 
 const cropOf = photo => {
   const c = photo.crop || {};
-  return { rotate: c.rotate || 0, zoom: c.zoom || 1, offset_x: c.offset_x || 0, offset_y: c.offset_y || 0, ...(c.disabled ? { disabled: true } : {}) };
+  return { rotate: c.rotate || 0, zoom: c.zoom || 1, offset_x: c.offset_x || 0, offset_y: c.offset_y || 0,
+    ...(c.flip_h ? { flip_h: true } : {}), ...(c.flip_v ? { flip_v: true } : {}), ...(c.disabled ? { disabled: true } : {}) };
 };
 
 /** [{page, path, id}] for the given pages ("cover" or "01".."12"), in slot order. */
@@ -23,9 +23,9 @@ export function placements(project, pages) {
   for (const page of pages) {
     const ids = project.slots[page] || [];
     ids.forEach((id, i) => {
-      if (!id || !project.photos[id]) return;
-      if (page === "cover" && project.photos[id].crop?.disabled) return;  // left out: the background is shown instead
-      out.push(page === "cover" ? { page, id, path: `cover/${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${String(i + 1).padStart(2, "0")}_${id}.jpg` });
+      if (!id || !project.photos[id] || project.photos[id].crop?.disabled) return;  // disabled: left out
+      const nn = String(i + 1).padStart(2, "0");  // the renderer sorts by name
+      out.push(page === "cover" ? { page, id, path: `cover/${nn}_${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${nn}_${id}.jpg` });
     });
   }
   return out;
@@ -40,16 +40,13 @@ export function backgroundPlacements(project, pages) {
 /** img.json content for all placed photos. */
 export function buildImg(project) {
   const img = { images: {} };
-  for (const p of placements(project, Object.keys(project.slots))) {
-    const crop = cropOf(project.photos[p.id]);
-    if (p.page === "cover") { if (!crop.disabled) img.cover = { image: p.path, ...crop }; }
-    else img.images[p.path] = crop;
-  }
+  for (const p of placements(project, Object.keys(project.slots))) img.images[p.path] = cropOf(project.photos[p.id]);
   return img;
 }
 
-export async function photoFiles(project, pages) {
-  return Promise.all([...placements(project, pages), ...backgroundPlacements(project, pages)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
+/** Pictures the renderer needs for these pages; `bare`: only the backgrounds, the editor draws the photos. */
+export async function photoFiles(project, pages, bare = false) {
+  return Promise.all([...placements(project, bare ? [] : pages), ...backgroundPlacements(project, pages)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
 }
 
 /** Number of enabled photos in a month (the calendar shows up to 12). */

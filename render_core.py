@@ -1,7 +1,7 @@
 """Family calendar renderer (adapted from kita-cal-gen): A3 portrait or landscape, photos on a background on top, month grid below.
 
 render_pdf() takes the project data as a dict and returns PDF bytes. It runs in CPython and in Pyodide.
-Artwork folders under img_root: cover/ (1 image), 01_januar ... 12_dezember (first 12 images, alphabetical)
+Artwork folders under img_root: cover/, 01_januar ... 12_dezember (first 12 images each, alphabetical)
 and _bg/ (uploaded backgrounds: all.jpg, cover.jpg, 01.jpg ...).
 """
 import calendar
@@ -30,7 +30,7 @@ PHOTO_LAYOUTS = {}  # hand-placed photos per month (set by render_pdf)
 PHOTO_FRAME = False  # white frame around the month photos (set by render_pdf)
 PREVIEW = False  # fast, low resolution rendering for the editor preview (set by render_pdf)
 DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
-DEFAULT_COLORS = {"accent": "#C0703A"}  # Sundays
+DEFAULT_COLORS = {"accent": "#C0703A"}  # Sundays; optional "weekday": names and numbers of the other days
 DEFAULT_BACKGROUND = {"pattern": "twigs", "base": "#F1E2C6", "color": "#D2A35C", "opacity": 0.5, "scale": 1.0}
 
 
@@ -288,6 +288,10 @@ def load_crop(path, aspect, max_px=1800, adjust=None):
         pil = pil.rotate(-a["rotate"], expand=True)  # img.json: clockwise
     box = crop_box(*pil.size, aspect, a.get("zoom", 1), a.get("offset_x", 0), a.get("offset_y", 0))
     pil = pil.crop(tuple(round(v) for v in box))
+    if a.get("flip_h"):
+        pil = ImageOps.mirror(pil)
+    if a.get("flip_v"):
+        pil = ImageOps.flip(pil)
     pil.thumbnail((max_px, max_px), Image.LANCZOS)  # keep the PDF small
     return pil
 
@@ -297,11 +301,6 @@ def draw_pil(c, pil, x, y, w, h):
     pil.save(buf, "JPEG", quality=JPEG_QUALITY)  # embedded as JPEG, not raw pixels
     buf.seek(0)
     c.drawImage(ImageReader(buf), x, y, w, h)
-
-
-def draw_artwork(c, path, x, y, w, h, max_px=1800, adjust=None):
-    """Draw the image cropped to fill (x, y, w, h). adjust: dict from img.json (default: by path)."""
-    draw_pil(c, load_crop(path, w / h, max_px, adjust), x, y, w, h)
 
 
 def month_dir(month):
@@ -392,12 +391,12 @@ def draw_order(custom, n=0):
     return sorted(range(len(custom)), key=lambda i: (z(i), i))
 
 
-def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
+def draw_photos(c, paths, x, y, w, h, framed=True, custom=None, frame_color=white):
     """The photos of a month in the rectangle (x, y, w, h), arranged by photo_layout.
 
-    Framed: slightly tilted prints with a white border and a soft shadow. The tilt of the photo itself is applied with a
+    Framed: slightly tilted prints with a border in frame_color and a soft shadow. The tilt of the photo itself is applied with a
     high quality resampling (not by rotating the page), because PDF viewers draw rotated bitmaps with jagged lines. The
-    rotated photo is embedded upright with white corners; the frame is big enough to hide them.
+    rotated photo is embedded upright with corners in the frame colour; the frame is big enough to hide them.
     Unframed: the bare photos."""
     boxes = photo_layout(len(paths), framed, w / MM, h / MM, custom)
     order = draw_order(custom, len(paths)) if len(boxes) == len(paths) and _custom_boxes(len(paths), framed, custom) else range(len(paths))
@@ -419,16 +418,17 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
         c.setFillAlpha(0.18)
         c.roundRect(-fw / 2 + 1.5 * MM, -fh / 2 - 1.5 * MM, fw, fh, 1 * MM, stroke=0, fill=1)
         c.restoreState()
-        c.setFillColor(white)
+        c.setFillColor(frame_color)
         c.roundRect(-fw / 2, -fh / 2, fw, fh, 1 * MM, stroke=0, fill=1)
         c.restoreState()
         # tilted photo, drawn upright
         pil = load_crop(path, pw / ph)
-        tilted = pil.rotate(rot, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255))
+        frame_rgb = tuple(round(v * 255) for v in (frame_color.red, frame_color.green, frame_color.blue))
+        tilted = pil.rotate(rot, resample=Image.BICUBIC, expand=True, fillcolor=frame_rgb)
         k = pw / pil.width                                     # points per pixel
         a = math.radians(rot)
         cx, cy = -dy * math.sin(a), dy * math.cos(a)           # photo centre on the page
-        c.saveState()                                          # the upright bitmap's white corners must not show outside the tilted frame
+        c.saveState()                                          # the upright bitmap's corners must not show outside the tilted frame
         c.rotate(rot)
         clip = c.beginPath()
         clip.rect(-fw / 2, -fh / 2, fw, fh)
@@ -438,7 +438,7 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
         c.restoreState()
         # a thin vector line in the frame colour along the photo edge smooths it further
         c.rotate(rot)
-        c.setStrokeColor(white)
+        c.setStrokeColor(frame_color)
         c.setLineWidth(0.6 * MM)
         c.rect(-pw / 2, -fh / 2 + bot, pw, ph, stroke=1, fill=0)
         c.restoreState()
@@ -467,15 +467,6 @@ def title_style(key):
     return fonts(key)[1], factor, 0 if script else 1, (lambda t: t.title()) if script else (lambda t: t.upper())
 
 
-def cover_choice(art_dir):
-    """(path, adjust) of the cover: the image chosen in img.json, else the first file in <art_dir>/cover."""
-    cover = img_settings().get("cover")
-    if cover and os.path.exists(os.path.join(art_dir, cover["image"])):
-        return os.path.join(art_dir, cover["image"]), cover
-    files = images_in(art_dir, "cover", 1)
-    return (files[0], None) if files else None
-
-
 def panel_colour(bg):
     """The calendar part: the base colour, mostly white, so text stays readable on any choice."""
     base = HexColor(bg["base"])
@@ -498,9 +489,9 @@ def spaced(c, x, y, text, font, size, space):
 
 def draw_cover(c, year, name, bg, art_dir, title_font, f_reg):
     draw_frame(c, bg, art_dir)
-    cover = cover_choice(art_dir)
-    if cover:
-        draw_artwork(c, cover[0], -BLEED, CAL_H, PAGE_W + 2 * BLEED, ART_H + BLEED, max_px=3500, adjust=cover[1])
+    photos = images_in(art_dir, "cover", 12)
+    if photos:  # same arrangement as a month page
+        draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get("cover"), HexColor(bg.get("frame_color", "#FFFFFF")))
     c.setFillColor(HexColor("#2B2119"))
     font, factor, spacing, case = title_style(title_font)
     title, size = name if spacing == 0 else case(name), 36 * factor
@@ -522,13 +513,14 @@ def wrap(c, parts, font, size, width):
     return lines
 
 
-def draw_page(c, year, month, ev, bg, accent, art_dir, title_font, f_reg, f_bold):
+def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold):
     draw_frame(c, bg, art_dir)
     photos = images_in(art_dir, month_dir(month), 12)
     if photos:
-        draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"))  # 20 mm = the layout's own clearance
+        draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"), HexColor(bg.get("frame_color", "#FFFFFF")))  # 20 mm = the layout's own clearance
 
-    ink, grey, sunday = HexColor("#2B2119"), HexColor("#6E645A"), HexColor(accent)
+    ink, grey, sunday = HexColor("#2B2119"), HexColor("#6E645A"), HexColor(colors["accent"])
+    weekday = HexColor(colors["weekday"]) if colors.get("weekday") else None  # not chosen: grey names, dark numbers
     c.setFillColor(ink)
     font, factor, spacing, case = title_style(title_font)
     spaced(c, PAGE_W / 2, CAL_H - 17 * MM, case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor, 6 * spacing)
@@ -539,7 +531,7 @@ def draw_page(c, year, month, ev, bg, accent, art_dir, title_font, f_reg, f_bold
     head_y = CAL_H - 29 * MM
     c.setFont(f_reg, 9)
     for i, wd in enumerate(WEEKDAYS):
-        c.setFillColor(sunday if i == 6 else grey)
+        c.setFillColor(sunday if i == 6 else weekday or grey)
         c.drawRightString(rights[i], head_y, wd)
 
     weeks = calendar.Calendar().monthdatescalendar(year, month)
@@ -552,7 +544,7 @@ def draw_page(c, year, month, ev, bg, accent, art_dir, title_font, f_reg, f_bold
                 continue
             items = ev.get(d, [])
             holiday = any(h for _, h in items)
-            c.setFillColor(sunday if i == 6 else HexColor("#000000") if holiday else ink)
+            c.setFillColor(sunday if i == 6 else weekday or (HexColor("#000000") if holiday else ink))
             c.setFont(f_bold if holiday else f_reg, 17)
             c.drawRightString(rights[i], y, str(d.day))
             notes += [f"{d.day} {name}" for name, _ in items]
@@ -584,7 +576,7 @@ def render_pdf(project, pages, img_root, preview=False):
     PHOTO_LAYOUTS = project.get("layouts") or {}
     if preview:
         JPEG_QUALITY = 70
-    accent = (project.get("colors") or DEFAULT_COLORS)["accent"]
+    colors = {**DEFAULT_COLORS, **(project.get("colors") or {})}
     chosen = project.get("fonts") or {}
     f_reg, f_bold = fonts(chosen.get("text"))
     ev = events_for(year, project["holidays"])
@@ -600,7 +592,7 @@ def render_pdf(project, pages, img_root, preview=False):
         if p == "cover":
             draw_cover(c, year, project["name"], bg, img_root, chosen.get("title"), f_reg)
         else:
-            draw_page(c, year, int(p), ev, bg, accent, img_root, chosen.get("title"), f_reg, f_bold)
+            draw_page(c, year, int(p), ev, bg, colors, img_root, chosen.get("title"), f_reg, f_bold)
         c.showPage()
     c.save()
     return buf.getvalue()
