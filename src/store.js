@@ -1,9 +1,7 @@
 // IndexedDB persistence: one project per browser (key "project") and the photo blobs (store "photos").
-export const DEFAULT_COLORS = {  // same as render_core.py
-  weekdays: ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8E"],
-  bubbles: { kita: "#D3D9E3", holiday: "#F5A98A", other: "#B3D0F0" },
-};
-const DB = "cal-gen-web";
+export const DEFAULT_COLORS = { accent: "#C0703A" };  // same as render_core.py
+export const DEFAULT_BACKGROUND = { pattern: "twigs", base: "#F1E2C6", color: "#D2A35C", opacity: 0.5, scale: 1 };
+const DB = "fam-cal-gen";
 const open = () => new Promise((resolve, reject) => {
   const r = indexedDB.open(DB, 1);
   r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("photos"); };
@@ -24,8 +22,8 @@ const tx = async (store, mode, fn) => {
 const json = async p => (await fetch(new URL("../" + p, import.meta.url))).json();
 
 export async function defaultProject() {
-  const [cal, common, kita, scenes] = await Promise.all(["defaults/calendar.json", "defaults/common_holiday.json", "defaults/kita_holiday.json", "default_scenes.json"].map(json));
-  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, colors: structuredClone(DEFAULT_COLORS), holidays: common.holidays, closing_days: kita.closing_days, img: { images: {} }, scenes, slots: {}, photos: {} };
+  const [cal, common] = await Promise.all(["defaults/calendar.json", "defaults/common_holiday.json"].map(json));
+  return { name: cal.name, year: new Date().getFullYear() + 1, state: "DE-BW", orientation: "portrait", print: { bleed_mm: 3, binding_mm: 20, jpeg_quality: 88, min_dpi: 150 }, colors: { ...DEFAULT_COLORS }, holidays: common.holidays, background: { ...DEFAULT_BACKGROUND }, month_backgrounds: {}, photo_frame: false, img: { images: {} }, slots: {}, photos: {} };
 }
 
 export async function loadProject() {
@@ -35,7 +33,7 @@ export async function loadProject() {
   return saved;
 }
 export const putProject = project => tx("kv", "readwrite", s => s.put(project, "project"));
-let bgVersion = 0;  // changes when an uploaded season background changes, so cached previews of its pages are dropped
+let bgVersion = 0;  // changes when an uploaded background changes, so cached previews of its pages are dropped
 export const backgroundVersion = () => bgVersion;
 export const putPhoto = (id, blob) => { if (id.startsWith("bg_")) bgVersion++; return tx("photos", "readwrite", s => s.put(blob, id)); };
 export const getPhoto = id => tx("photos", "readonly", s => s.get(id));

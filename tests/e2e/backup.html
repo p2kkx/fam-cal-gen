@@ -13,7 +13,7 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   win().confirm = () => true;
   await win().calGen.photos.addPhotos([await png(1200, 800, "#cc3333"), await png(900, 600, "#33cc33")], "03");
   const [a, b] = Object.keys(project().photos);
-  win().calGen.update(p => { p.name = "Backup Kita"; p.slots["03"] = [a, b, null, null]; });
+  win().calGen.update(p => { p.name = "Backup Familie"; p.slots["03"] = [a, b, null, null]; });
   await sleep(800);
   [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Speichern").click();
   if (doc().getElementById("import-btn")) throw new Error("restore belongs to the Laden tab");
@@ -21,7 +21,7 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   const withPhotos = await win().calGen.backup.exportZip(true);
   const without = await win().calGen.backup.exportZip(false);
   const readme = new TextDecoder().decode((await win().calGen.backup.readZip(withPhotos)).find(f => f.path === "README.txt")?.bytes || new Uint8Array());
-  if (!/Kita Kalender Generator/.test(readme) || !/Sicherungsdatei öffnen/.test(readme) || !/p2kkx.github.io\/kita-cal-gen/.test(readme)) throw new Error("README.txt missing or incomplete: " + readme.slice(0, 80));
+  if (!/Familien Kalender Generator/.test(readme) || !/Sicherungsdatei öffnen/.test(readme) || !/p2kkx.github.io\/fam-cal-gen/.test(readme)) throw new Error("README.txt missing or incomplete: " + readme.slice(0, 80));
   if (!(withPhotos.size > without.size && without.size > 0)) throw new Error("zip sizes: " + withPhotos.size + " / " + without.size);
 
   // full PDF has 13 pages
@@ -34,20 +34,20 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   await win().calGen.backup.wipe();
   await win().calGen.backup.importZip(new File([withPhotos], "backup.zip"));
   frame.contentWindow.location.reload(); await ready();
-  if (project().name !== "Backup Kita") throw new Error("name not restored: " + project().name);
+  if (project().name !== "Backup Familie") throw new Error("name not restored: " + project().name);
   if (project().slots["03"][0] !== a || project().slots["03"][1] !== b) throw new Error("slots not restored");
 
   // import without photos: no crash, slots empty, other data kept
   await win().calGen.backup.importZip(new File([without], "backup.zip"));
   frame.contentWindow.location.reload(); await ready();
-  if (project().name !== "Backup Kita") throw new Error("name lost without photos");
+  if (project().name !== "Backup Familie") throw new Error("name lost without photos");
   if (project().slots["03"]?.some(Boolean)) throw new Error("slots should be empty without photo files");
   // style only, even from a backup with photos: settings yes, photos no, past year moved on
   win().calGen.update(p => { p.year = 2020; });
   const old = await win().calGen.backup.exportZip(true);
   await win().calGen.backup.importZip(new File([old], "old.zip"), { styleOnly: true });
   frame.contentWindow.location.reload(); await ready();
-  if (project().name !== "Backup Kita" || Object.keys(project().photos).length || Object.keys(project().slots).some(k => project().slots[k].some(Boolean))) throw new Error("style only: name kept, photos gone");
+  if (project().name !== "Backup Familie" || Object.keys(project().photos).length || Object.keys(project().slots).some(k => project().slots[k].some(Boolean))) throw new Error("style only: name kept, photos gone");
   if (project().year !== new Date().getFullYear() + 1) throw new Error("style only: year " + project().year);
   const first = doc().querySelector("#nav button");
   first.click();
@@ -55,7 +55,7 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   // a broken file is rejected and changes nothing
   let rejected = false;
   try { await win().calGen.backup.importZip(new File(["not a zip"], "x.zip")); } catch { rejected = true; }
-  if (!rejected || project().name !== "Backup Kita") throw new Error("broken zip was not rejected cleanly");
+  if (!rejected || project().name !== "Backup Familie") throw new Error("broken zip was not rejected cleanly");
   document.getElementById("out").textContent = "PASS backup";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
 </script>

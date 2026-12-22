@@ -11,13 +11,13 @@ const until = async (fn, what, ms = 120000) => { const end = Date.now() + ms; wh
   await until(() => doc().getElementById("loading").hidden, "spinner gone after the first preview");
   const first = await until(() => doc().getElementById("view").dataset.n, "first preview");
   const name = doc().getElementById("project-name");
-  name.value = "Smoke Kita"; name.dispatchEvent(new Event("input", { bubbles: true }));
+  name.value = "Smoke Familie"; name.dispatchEvent(new Event("input", { bubbles: true }));
   await until(() => doc().getElementById("view").dataset.n !== first, "new preview after edit");
   await sleep(800); // autosave is debounced
   frame.contentWindow.location.reload();
   await sleep(500);
   await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready after reload");
-  await until(() => doc().getElementById("project-name")?.value === "Smoke Kita", "name persisted");
+  await until(() => doc().getElementById("project-name")?.value === "Smoke Familie", "name persisted");
   document.getElementById("out").textContent = "PASS smoke";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
 </script>

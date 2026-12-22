@@ -2,7 +2,6 @@ import { loadProject, saveProject, onSaveError, flushOnLeave, backgroundVersion 
 import { render, onStatus } from "./render.js";
 import { projectSection } from "./editors/project.js";
 import { holidaySection } from "./editors/holidays.js";
-import { closingSection } from "./editors/closing.js";
 import { photosSection, addPhotos, redraws } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
@@ -10,7 +9,7 @@ import { loadSection, backupSection, exportZip, importZip, wipe } from "./backup
 import { unzipBlob } from "./render.js";
 import { renderOverlay, initLayoutTools } from "./photos/layout_editor.js";
 import { showPdf, watchResize } from "./viewer.js";
-import { shownIds } from "./photos/layout.js";
+import { shownIds, area } from "./photos/layout.js";
 import { ensureHolidays } from "./holidays_sync.js";
 import { showInfo } from "./info.js";
 import { initResizer } from "./resizer.js";
@@ -65,10 +64,11 @@ const isBare = page => !state.final && shownIds(state.project, page).length > 0;
 function pageSignature(page, bare) {
   const p = state.project, month = page !== "cover";
   const ids = bare ? [] : (p.slots[page] || []).filter(Boolean);
+  const bg = p.month_backgrounds?.[page] || p.background;
   return JSON.stringify({
-    year: resolveYear(p.year), colors: p.colors, print: p.print, scenes: p.scenes, bg: backgroundVersion(), slots: bare ? null : p.slots[page],
+    year: resolveYear(p.year), print: p.print, orientation: p.orientation, bg, bgVersion: backgroundVersion(), slots: bare ? null : p.slots[page],
     photos: Object.fromEntries(ids.map(id => [id, p.photos[id]])),
-    ...(month ? { holidays: p.holidays, closing_days: p.closing_days, ...(bare ? {} : { photo_frame: p.photo_frame, layout: p.layouts?.[page] }) } : { name: p.name }),
+    ...(month ? { colors: p.colors, holidays: p.holidays, ...(bare ? {} : { photo_frame: p.photo_frame, layout: p.layouts?.[page] }) } : { name: p.name }),
   });
 }
 
@@ -80,7 +80,7 @@ export function requestPreview(immediate = false) {
     const page = state.page, bare = isBare(page), key = page + (bare ? "|bare" : ""), sig = pageSignature(page, bare), hit = cache.get(key);
     inflight++;
     try {
-      const show = async blob => { await showPdf(blob, bare ? "bare" : "full"); renderOverlay(); };
+      const show = async blob => { await showPdf(blob, bare ? "bare" : "full", area(state.project).w); renderOverlay(); };
       if (hit && hit.sig === sig) await show(hit.blob);  // unchanged: no rendering
       else {
         clearTimeout(spinnerTimer);
@@ -108,7 +108,7 @@ export async function downloadPdf(button) {
   button.disabled = true;
   try {
     const blob = await renderAll();
-    Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `calendar_${resolveYear(state.project.year)}.pdf` }).click();
+    Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `familienkalender_${resolveYear(state.project.year)}.pdf` }).click();
     $("status").textContent = "Bereit";
   } catch (e) { $("status").textContent = "Fehler beim Erzeugen: " + e.message; }
   button.disabled = false;
@@ -121,7 +121,7 @@ export async function renderAll() {
 
 export function registerSection(section) { state.sections.push(section); }
 
-/** Month labels show how many photos a month has (none = the drawn scene). */
+/** Month labels show how many photos a month has (none = background only). */
 function refreshLabels() {
   document.querySelectorAll("#page option").forEach((o, i) => {
     const n = o.value === "cover" ? 0 : enabledCount(state.project, o.value);
@@ -154,7 +154,6 @@ async function main() {
   registerSection(loadSection);
   registerSection(projectSection);
   registerSection(holidaySection);
-  registerSection(closingSection);
   registerSection(photosSection);
   registerSection(backgroundSection);
   registerSection(printSection);

@@ -1,5 +1,5 @@
 // README.txt inside the backup ZIP: what the file is, how to restore it and where the app lives.
-export const APP_URL = "https://p2kkx.github.io/kita-cal-gen/";
+export const APP_URL = "https://p2kkx.github.io/fam-cal-gen/";
 
 /** Address of this app: the configured one, else the current page when it is hosted (not localhost / file), else "". */
 export function appUrl(configured, loc) {
@@ -9,7 +9,7 @@ export function appUrl(configured, loc) {
 }
 
 export function buildReadme({ url, repo, withPhotos, year, name }) {
-  return `Kita Kalender Generator – Sicherung
+  return `Familien Kalender Generator – Sicherung
 ====================================
 
 Kalender: ${name} ${year}
@@ -17,7 +17,7 @@ Inhalt:   ${withPhotos ? "mit Fotos" : "ohne Fotos (die Fotos müssen neu hinzug
 
 So stellst du die Sicherung wieder her
 --------------------------------------
-1. Öffne den Kita Kalender Generator im Browser:
+1. Öffne den Familien Kalender Generator im Browser:
    ${url || "(Die Adresse folgt – sie wird hier eingetragen, sobald die Seite öffentlich ist.)"}
 2. Wähle den Bereich „Laden“ und dann „Sicherungsdatei öffnen …“.
 3. Wähle diese ZIP-Datei. Das aktuelle Projekt im Browser wird dabei ersetzt.
@@ -27,7 +27,7 @@ ${repo ? `\nQuellcode: ${repo}\n` : ""}
 Dateien in dieser ZIP
 ---------------------
 project.json          das komplette Projekt (nur diese Datei wird beim Wiederherstellen gelesen)
-calendar.json, common_holiday.json, kita_holiday.json, img.json, scenes.json   lesbare Kopien der Einstellungen
+calendar.json, common_holiday.json, img.json, backgrounds.json   lesbare Kopien der Einstellungen
 photos/               die Fotos (nur bei einer Sicherung mit Fotos)
 `;
 }

@@ -1,5 +1,5 @@
 // Drag handle between sidebar and preview; the width is remembered in localStorage.
-const KEY = "cal-gen-web.sidebar", MIN = 300, MAX = 900;
+const KEY = "fam-cal-gen.sidebar", MIN = 300, MAX = 900;
 const apply = w => document.body.style.setProperty("--side", `${Math.max(MIN, Math.min(MAX, w))}px`);
 
 export function initResizer(handle) {

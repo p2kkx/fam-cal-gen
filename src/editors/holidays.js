@@ -14,7 +14,7 @@ export const holidaySection = {
         <select id="state">${STATES.map(s => `<option value="${s.code}" ${s.code === project.state ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
       <p id="holiday-status" class="hint" role="status"></p>
       <p class="hint">Beim Wechsel des Bundeslands werden die gesetzlichen Feiertage automatisch von openholidaysapi.org (offene Daten) geladen. Übertragen werden nur Jahr und Bundesland.
-        Mit dem Haken in der ersten Spalte bestimmst du, welche Tage im Kalender erscheinen. Feiertage sind orange, andere Tage blau; an Feiertagen unter der Woche ist die Kita zu.</p>
+        Mit dem Haken in der ersten Spalte bestimmst du, welche Tage im Kalender erscheinen. Die Tage stehen mit Namen unter dem Monat, gesetzliche Feiertage sind zusätzlich fett. Eigene Tage wie Geburtstage fügst du unten hinzu (sie wiederholen sich jedes Jahr).</p>
       <table id="holidays"><thead><tr><th title="Im Kalender anzeigen">Zeigen</th><th>Name</th><th title="Gesetzlicher Feiertag">Feiertag</th><th>Datum</th></tr></thead><tbody></tbody></table>
       <p><button id="add-holiday">+ Hinzufügen</button></p>`;
     const body = box.querySelector("tbody"), status = box.querySelector("#holiday-status");

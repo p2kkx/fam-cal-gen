@@ -1,16 +1,17 @@
 // Photo editor on top of the page picture: move, scale, rotate, portrait/landscape, layer order, arrangement.
-// Coordinates: items are {cx, cy, pw, rot, portrait?, z} in mm from the bottom left of the artwork half (297 x 210), like render_core.py.
+// Coordinates: items are {cx, cy, pw, rot, portrait?, z} in mm from the bottom left of the artwork area, like render_core.py.
 import { state, update } from "../app.js";
 import { getPhoto } from "../store.js";
 import { geom } from "../viewer.js";
-import { autoLayout, frameSize, shownIds, AREA } from "./layout.js";
+import { autoLayout, frameSize, shownIds, area } from "./layout.js";
 import { cropBox } from "./crop_math.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const $ = id => document.getElementById(id);
-const MARGIN = 10, BIND = 20, STRIPE = 7, ROT_ARM = 9, OVERHANG = 15;  // mm: side margin, binding clearance, season stripe, rotation handle, how far a frame may stick out
+const MARGIN = 10, BIND = 20, ROT_ARM = 9, OVERHANG = 15;  // mm: side margin, binding clearance, rotation handle, how far a frame may stick out
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const PAGE_H = 420;
+const CAL_H = 105;  // mm: calendar part below the artwork
+let AREA = area({});
 
 let selected = 0, lastPage = null, seq = 0;
 let ctx = null;  // {page, ids, framed, cur, custom} of the page being edited
@@ -50,9 +51,11 @@ export async function renderOverlay() {
   if (!active) { svg.replaceChildren(); ctx = null; for (const id of ["lay-size", "lay-rot", "lay-portrait", "lay-back", "lay-front"]) $(id).disabled = true; fillArrange(ids.length ? "" : null); return; }
   for (const id of ["lay-size", "lay-rot", "lay-portrait", "lay-back", "lay-front"]) $(id).disabled = false;
 
-  const framed = p.photo_frame !== false;
+  const framed = p.photo_frame === true;
+  AREA = area(p);
+  const PAGE_H = AREA.h + CAL_H;
   const custom = p.layouts?.[page]?.length === ids.length;
-  const cur = norm((custom ? p.layouts[page] : autoLayout(ids.length, framed)).map(b => ({ ...b })));
+  const cur = norm((custom ? p.layouts[page] : autoLayout(ids.length, framed, AREA)).map(b => ({ ...b })));
   selected = Math.min(selected, ids.length - 1);
   const urls = await Promise.all(ids.map((id, i) => cropThumb(id, p.photos[id].crop, cur[i].portrait ? 2 / 3 : 3 / 2)));
   if (my !== seq) return;  // a newer render replaced this one
@@ -65,12 +68,11 @@ export async function renderOverlay() {
   const defs = el("defs", {});
   const sh = el("filter", { id: "lay-shadow", x: "-10%", y: "-10%", width: "130%", height: "130%" }, defs);
   el("feDropShadow", { dx: 1.2, dy: 1.5, stdDeviation: 1.2, "flood-color": "#000", "flood-opacity": 0.3 }, sh);
-  // guides: red = please keep free (binding, side margins), green = season stripe, dashed = safe area
+  // guides: red = please keep free (binding, side margins), dashed = safe area
   el("rect", { x: 0, y: 0, width: AREA.w, height: BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
   el("rect", { x: 0, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
   el("rect", { x: AREA.w - MARGIN, y: BIND, width: MARGIN, height: AREA.h - BIND, fill: "#e03131", opacity: 0.16, "pointer-events": "none" });
-  el("rect", { x: 0, y: AREA.h - STRIPE, width: AREA.w, height: STRIPE, fill: "#2f9e44", opacity: 0.2, "pointer-events": "none" });
-  el("rect", { x: MARGIN, y: BIND, width: AREA.w - 2 * MARGIN, height: AREA.h - BIND - STRIPE, fill: "none", stroke: "#c92a2a", "stroke-width": 0.4, "stroke-dasharray": "3 2", "pointer-events": "none" });
+  el("rect", { x: MARGIN, y: BIND, width: AREA.w - 2 * MARGIN, height: AREA.h - BIND - MARGIN, fill: "none", stroke: "#c92a2a", "stroke-width": 0.4, "stroke-dasharray": "3 2", "pointer-events": "none" });
   el("rect", { x: 0, y: 0, width: AREA.w, height: PAGE_H, fill: "none", stroke: "#e03131", "stroke-width": 0.4, "pointer-events": "none" });  // trim edge
 
   const groups = [], parts = [];
@@ -85,7 +87,7 @@ export async function renderOverlay() {
   const order = [...cur.keys()].sort((a, b) => cur[a].z - cur[b].z);  // back to front
   for (const i of order) {
     const grp = el("g", { class: "photo" + (i === selected ? " sel" : ""), "data-i": i }); groups[i] = grp;
-    const frame = el("rect", { class: "frame", fill: "#fff", rx: 1, filter: framed ? "url(#lay-shadow)" : "none" }, grp);
+    const frame = el("rect", { class: "frame", fill: framed ? "#fff" : "transparent", rx: framed ? 1 : 0, filter: framed ? "url(#lay-shadow)" : "none" }, grp);
     const img = el("image", { href: urls[i], preserveAspectRatio: "xMidYMid slice" }, grp);
     const stem = el("line", { class: "handle", x1: 0, x2: 0, stroke: "#e8590c", "stroke-width": 0.5 }, grp);
     const hr = el("circle", { class: "handle rot", cx: 0, r: 3, fill: "#fff", stroke: "#e8590c", "stroke-width": 0.8 }, grp);
@@ -113,7 +115,7 @@ export async function renderOverlay() {
     target.onpointermove = ev => {
       const q = pt(ev), c = cur[i];
       if (mode === "move") { c.cx = orig.cx + q.x - from.x; c.cy = orig.cy + q.y - from.y; }
-      else if (mode === "scale") c.pw = Math.min(200, Math.max(30, orig.pw * Math.hypot(q.x - orig.cx, q.y - orig.cy) / dist0));
+      else if (mode === "scale") c.pw = Math.min(400, Math.max(30, orig.pw * Math.hypot(q.x - orig.cx, q.y - orig.cy) / dist0));
       else c.rot = Math.max(-45, Math.min(45, Math.round(Math.atan2(-(q.x - orig.cx), q.y - orig.cy) * 180 / Math.PI * 2) / 2));
       clampInside(i); moved = true; draw(i); label();
     };
@@ -173,7 +175,7 @@ export function initLayoutTools() {
     if (!v) return;
     if (v === "auto") update(pr => { delete pr.layouts?.[page]; if (pr.layouts && !Object.keys(pr.layouts).length) delete pr.layouts; });
     else {
-      const from = p.layouts[v], n = shownIds(p, page).length, auto = autoLayout(n, p.photo_frame !== false);  // fewer photos: the first ones; more: the rest stay automatic
+      const from = p.layouts[v], n = shownIds(p, page).length, auto = autoLayout(n, p.photo_frame === true, area(p));  // fewer photos: the first ones; more: the rest stay automatic
       update(pr => { (pr.layouts ||= {})[page] = Array.from({ length: n }, (_, i) => ({ ...(from[i] || auto[i]) })); });
     }
   };

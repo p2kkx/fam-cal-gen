@@ -5,7 +5,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdfjs/pdf.worker.min.mj
 const $ = id => document.getElementById(id);
 const PAD = 36;  // px around the page: room for photos that stick out over the edge
 const MM = 72 / 25.4;
-export const geom = { bleed: 3 };  // mm of bleed in the shown PDF (page = 297 + 2 bleed wide)
+let trim = 297;  // mm, page width without bleed
+export const geom = { bleed: 3 };  // mm of bleed in the shown PDF (page = trimmed width + 2 bleed)
 let last = null, token = 0;
 
 function fit(aspect) {
@@ -14,7 +15,8 @@ function fit(aspect) {
 }
 
 /** Draw the PDF onto #view and swap it in; resolves when it is visible. A newer call makes an older one give up. */
-export async function showPdf(blob, mode = "full") {
+export async function showPdf(blob, mode = "full", width = trim) {
+  trim = width;
   last = { blob, mode };
   return paint();
 }
@@ -32,7 +34,7 @@ async function paint() {
     off.width = Math.round(w * dpr); off.height = Math.round(h * dpr);
     await page.render({ canvasContext: off.getContext("2d"), viewport: page.getViewport({ scale: off.width / wpt }) }).promise;
     if (my !== token) return;
-    geom.bleed = Math.max(0, Math.round((wpt / MM - 297) / 2 * 100) / 100);
+    geom.bleed = Math.max(0, Math.round((wpt / MM - trim) / 2 * 100) / 100);
     const sheet = $("sheet"), view = $("view");
     sheet.style.width = w + "px"; sheet.style.height = h + "px";
     view.width = off.width; view.height = off.height;

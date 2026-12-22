@@ -4,35 +4,74 @@ import unittest
 from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from tests.helpers import IMG_ROOT, default_project, pdfinfo, write_tmp  # noqa: E402
+from tests.helpers import IMG_ROOT, default_project, pdfinfo, raster, write_tmp  # noqa: E402
 import render_core  # noqa: E402
+
+ALL = ["cover"] + [f"{m:02d}" for m in range(1, 13)]
+
+
+def page_of(project, page="07", root=IMG_ROOT):
+    return raster(write_tmp(render_core.render_pdf(project, [page], root)), 1)
+
+
+def pixel(data, fx, fy):
+    w, h = [int(x) for x in data.split(b"\n")[1].split()]
+    i = (int(h * fy) * w + int(w * fx)) * 3
+    return tuple(data[-w * h * 3:][i:i + 3])
 
 
 class RenderCore(unittest.TestCase):
-    def test_single_page_matches_cli(self):
+    def test_portrait_page_boxes(self):
         pdf = render_core.render_pdf(default_project(), ["cover", "03"], IMG_ROOT)
         info = pdfinfo(write_tmp(pdf), "-box")
         self.assertIn("Pages:           2", info)
         self.assertIn("858.898 x 1207.56", info)  # (297 + 6) x (420 + 6) mm in points
         self.assertRegex(info, r"TrimBox:\s+8\.50\s+8\.50\s+850\.39\s+1199\.06")  # 3 mm bleed on a 297 x 420 mm page
 
-    def test_leap_year_february_renders_and_rules_resolve(self):
-        project = default_project(2028)
-        pdf = render_core.render_pdf(project, ["02"], IMG_ROOT)
-        self.assertIn("Pages:           1", pdfinfo(write_tmp(pdf)))
-        ev = render_core.events_for(2028, project["holidays"], project["closing_days"])
-        self.assertIn(("Weiberfastnacht", "other"), ev[date(2028, 2, 24)])  # Easter 2028-04-16 minus 52 days
+    def test_landscape_swaps_the_page(self):
+        info = pdfinfo(write_tmp(render_core.render_pdf({**default_project(), "orientation": "landscape"}, ["cover", "03"], IMG_ROOT)), "-box")
+        self.assertIn("1207.56 x 858.898", info)
 
-    def test_closing_range_across_year_boundary(self):
-        project = default_project()
-        ev26 = render_core.events_for(2026, project["holidays"], project["closing_days"])
-        ev27 = render_core.events_for(2027, project["holidays"], project["closing_days"])
-        self.assertIn(("Kitaferien", "kita"), ev26[date(2026, 12, 24)])
-        self.assertIn(("Kitaferien", "kita"), ev27[date(2027, 1, 6)])
+    def test_whole_year_renders_in_both_formats(self):
+        for orientation in ("portrait", "landscape"):
+            pdf = render_core.render_pdf({**default_project(2028), "orientation": orientation}, ALL, IMG_ROOT)
+            self.assertIn("Pages:           13", pdfinfo(write_tmp(pdf)))
 
-    def test_missing_photos_fall_back_to_scene(self):
+    def test_missing_photos_still_render(self):
         pdf = render_core.render_pdf(default_project(), ["05"], "/nonexistent")
         self.assertIn("Pages:           1", pdfinfo(write_tmp(pdf)))
+
+
+class Backgrounds(unittest.TestCase):
+    def test_every_pattern_looks_different(self):
+        looks = {page_of({**default_project(), "background": {"pattern": name}}, root="/nonexistent") for name in render_core.PATTERNS}
+        self.assertEqual(len(looks), len(render_core.PATTERNS))
+        self.assertEqual(len(render_core.PATTERNS), 11)  # ten patterns and plain
+
+    def test_opacity_scale_and_colours_change_the_page(self):
+        base = page_of(default_project(), root="/nonexistent")
+        for change in ({"opacity": 0.1}, {"scale": 2}, {"color": "#0000FF"}, {"base": "#00FF00"}):
+            self.assertNotEqual(base, page_of({**default_project(), "background": change}, root="/nonexistent"), change)
+
+    def test_a_page_can_have_its_own_background(self):
+        project = {**default_project(), "month_backgrounds": {"07": {"pattern": "none", "base": "#FF0000"}}}
+        self.assertEqual(pixel(page_of(project), 0.5, 0.2), (255, 0, 0))
+        self.assertNotEqual(pixel(page_of(project, "08"), 0.5, 0.2), (255, 0, 0))
+
+    def test_uploaded_picture_replaces_the_pattern_with_opacity_and_crop(self):
+        import tempfile
+        from PIL import Image
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "_bg"))
+        im = Image.new("RGB", (1800, 600), (255, 0, 0))
+        im.paste((0, 0, 255), (900, 0, 1800, 600))  # left half red, right half blue
+        im.save(os.path.join(root, "_bg", "all.jpg"))
+        bg = {"image": "bg_all", "opacity": 1, "base": "#FFFFFF", "crop": {"zoom": 2, "offset_x": -1}}
+        self.assertGreater(pixel(page_of({**default_project(), "background": bg}, root=root), 0.5, 0.2)[0], 200)
+        bg["crop"]["offset_x"] = 1
+        self.assertGreater(pixel(page_of({**default_project(), "background": bg}, root=root), 0.5, 0.2)[2], 200)
+        bg["opacity"] = 0.2
+        self.assertGreater(pixel(page_of({**default_project(), "background": bg}, root=root), 0.5, 0.2)[0], 150)  # mostly the white base
 
 
 class PrintSettings(unittest.TestCase):
@@ -45,7 +84,6 @@ class PrintSettings(unittest.TestCase):
         self.assertIn("870.236 x 1218.9", pdfinfo(write_tmp(self.render(bleed_mm=5))))  # (297 + 10) x (420 + 10) mm
 
     def test_binding_clearance_moves_the_photos(self):
-        from tests.test_scenes import raster
         self.assertNotEqual(raster(write_tmp(self.render()), 1), raster(write_tmp(self.render(binding_mm=35)), 1))
 
     def test_jpeg_quality_changes_size(self):
@@ -85,42 +123,33 @@ class Speed(unittest.TestCase):
 
 
 class Colors(unittest.TestCase):
-    def raster_with(self, colors):
-        from tests.test_scenes import raster
-        project = default_project()
-        if colors:
-            project["colors"] = colors
-        return raster(write_tmp(render_core.render_pdf(project, ["03"], IMG_ROOT)), 1)
-
-    def test_weekday_colours_change_the_page(self):
-        default = render_core.DEFAULT_COLORS
-        changed = {**default, "weekdays": ["#00FF00"] + default["weekdays"][1:]}
-        self.assertNotEqual(self.raster_with(None), self.raster_with(changed))
-
-    def test_bubble_colours_change_the_page(self):
-        default = render_core.DEFAULT_COLORS
-        self.assertNotEqual(self.raster_with(None), self.raster_with({**default, "bubbles": {**default["bubbles"], "holiday": "#00FF00"}}))
-
-    def test_colours_do_not_leak_into_the_next_render(self):
-        base = self.raster_with(None)
-        self.raster_with({**render_core.DEFAULT_COLORS, "weekdays": ["#00FF00"] * 7})
-        self.assertEqual(self.raster_with(None), base)
+    def test_sunday_colour_changes_the_page_and_does_not_leak(self):
+        base = page_of(default_project(), "03")
+        self.assertNotEqual(base, page_of({**default_project(), "colors": {"accent": "#00FF00"}}, "03"))
+        self.assertEqual(base, page_of(default_project(), "03"))
 
 
 class DateRule(unittest.TestCase):
     def test_feb_29_rule_falls_back_to_feb_28_in_non_leap_years(self):
         rule = [{"name": "Geburtstag", "holiday": False, "fixed": "02-29"}]
-        self.assertIn(("Geburtstag", "other"), render_core.events_for(2027, rule, [])[date(2027, 2, 28)])
-        self.assertIn(("Geburtstag", "other"), render_core.events_for(2028, rule, [])[date(2028, 2, 29)])
+        self.assertIn(("Geburtstag", False), render_core.events_for(2027, rule)[date(2027, 2, 28)])
+        self.assertIn(("Geburtstag", False), render_core.events_for(2028, rule)[date(2028, 2, 29)])
 
     def test_switched_off_entry_is_ignored(self):
-        rule = [{"name": "Neujahr", "holiday": True, "fixed": "01-01", "off": True}]
-        self.assertEqual(render_core.events_for(2027, rule, []), {})
+        self.assertEqual(render_core.events_for(2027, [{"name": "Neujahr", "holiday": True, "fixed": "01-01", "off": True}]), {})
 
     def test_dated_entry_only_applies_to_its_year(self):
         rule = [{"name": "Fronleichnam", "holiday": True, "date": "2027-05-27"}]
-        self.assertIn(("Fronleichnam", "holiday"), render_core.events_for(2027, rule, [])[date(2027, 5, 27)])
-        self.assertEqual(render_core.events_for(2028, rule, []), {})
+        self.assertIn(("Fronleichnam", True), render_core.events_for(2027, rule)[date(2027, 5, 27)])
+        self.assertEqual(render_core.events_for(2028, rule), {})
+
+    def test_footnote_wraps(self):
+        from reportlab.pdfgen import canvas
+        import io
+        c = canvas.Canvas(io.BytesIO())
+        lines = render_core.wrap(c, ["25 1. Weihnachtstag"] * 12, "Helvetica", 8, 300)
+        self.assertGreater(len(lines), 1)
+        self.assertTrue(all(c.stringWidth(l, "Helvetica", 8) <= 300 for l in lines))
 
 
 if __name__ == "__main__":

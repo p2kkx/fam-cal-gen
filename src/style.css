@@ -83,9 +83,10 @@ label .hint { display: block; font-weight: 400; margin-top: 2px; }
 .slider output { width: 2.5em; text-align: right; color: #555; }
 fieldset.group { border: 1px solid #ddd; border-radius: 6px; margin: 10px 0; padding: 2px 12px 8px; background: #fff; }
 fieldset.group legend { font-weight: 600; padding: 0 6px; }
-.seasons { display: flex; gap: 4px; margin: 8px 0; }
-.seasons button { flex: 1; border: 1px solid #ccc; background: #fff; border-radius: 6px; padding: 6px 0; }
-.seasons button.active { background: #3b7fc4; color: #fff; border-color: #3b7fc4; }
+#patterns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#patterns button { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 2px solid #ccc; border-radius: 6px; background: #fff; font-size: 12px; }
+#patterns button.active { border-color: #3b7fc4; }
+#patterns img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 button.mini { padding: 1px 8px; }
 .actions { margin-top: 14px; }
 #photo-zoom { position: fixed; z-index: 20; pointer-events: none; background: #fff; padding: 6px; border-radius: 6px; box-shadow: 0 6px 24px #0007; }

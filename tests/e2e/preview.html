@@ -20,7 +20,7 @@ const frame = document.getElementById("app"), doc = () => frame.contentDocument,
   if (app().renders() !== r1) throw new Error("switching between unchanged pages must not render again: " + app().renders());
 
   // an edit that only the cover shows invalidates the cover, not March
-  app().update(p => { p.name = "Cache Kita"; });
+  app().update(p => { p.name = "Cache Familie"; });
   await settled();
   const r2 = app().renders();
   if (r2 !== r1 + 1) throw new Error("name edit should re-render the cover once: " + r2);

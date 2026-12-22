@@ -54,8 +54,8 @@ const dnd = (from, to) => { const dt = new (win().DataTransfer)(); const ev = (t
   // up to 8 slots, frame switch
   if (doc().querySelectorAll("#slots .slot").length !== 8) throw new Error("expected 8 slots");
   const frame = doc().getElementById("photo-frame");
-  frame.checked = false; frame.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(() => project().photo_frame === false, "frame switched off");
+  frame.checked = true; frame.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => project().photo_frame === true, "frame switched on");
   document.getElementById("out").textContent = "PASS photos";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
 </script>

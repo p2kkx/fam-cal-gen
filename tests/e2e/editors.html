@@ -25,19 +25,6 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   row.querySelector("button").click();
   await until(() => app().holidays.length === n, "custom entry deleted");
 
-  // closing days: add a range across the year boundary
-  open("Schließtage");
-  const m = app().closing_days.length;
-  doc().getElementById("add-closing").click();
-  const crow = await until(() => doc().querySelectorAll("#closing tbody tr")[m], "closing row");
-  const [cname, from, to] = crow.querySelectorAll("input");
-  cname.value = "Winter break"; fire(cname);
-  from.value = "2026-12-24"; fire(from);
-  to.value = "2027-01-06"; fire(to);
-  await until(() => { const c = app().closing_days[m]; return c && c.from === "2026-12-24" && c.to === "2027-01-06"; }, "range saved");
-  to.value = "2026-12-24"; fire(to);
-  await until(() => app().closing_days[m].date === "2026-12-24" && !("from" in app().closing_days[m]), "single day collapses to {date}");
-
   // year: switch to "next"
   // choosing another state loads its holidays automatically (no button)
   open("Feiertage");
@@ -58,15 +45,13 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   await win().calGen.ensureHolidays();
   await until(() => app().holiday_source?.state === "DE-HE" && app().holidays.some(h => h.name === "Fronleichnam" && h.date === "2027-05-27"), "ensureHolidays loaded Hessen");
   open("Projekt");
-  // colours live in the first tab
-  const day0 = await until(() => doc().querySelector('input[data-day="0"]'), "weekday colour inputs");
-  day0.value = "#00ff00"; fire(day0);
-  await until(() => app().colors?.weekdays[0] === "#00ff00", "weekday colour saved");
-  const bubble = doc().querySelector('input[data-bubble="holiday"]');
-  bubble.value = "#112233"; fire(bubble);
-  await until(() => app().colors.bubbles.holiday === "#112233", "bubble colour saved");
-  doc().getElementById("reset-colors").click();
-  await until(() => app().colors.weekdays[0] === "#EE8A1E" && app().colors.bubbles.holiday === "#F5A98A", "colours reset");
+  const accent = await until(() => doc().getElementById("accent"), "Sunday colour");
+  accent.value = "#00ff00"; fire(accent);
+  await until(() => app().colors.accent === "#00ff00", "Sunday colour saved");
+  const format = doc().getElementById("project-format");
+  format.value = "landscape"; fire(format, "change");
+  await until(() => app().orientation === "landscape", "format saved");
+  await until(() => { const v = doc().getElementById("view"); return v.width > v.height; }, "landscape preview", 60000);
   const year = doc().getElementById("project-year");
   year.value = "2028"; fire(year);
   await until(() => app().year === 2028, "year changed");

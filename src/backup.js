@@ -1,6 +1,6 @@
 import { downloadPdf } from "./app.js";
 // Project backup: export / import as a ZIP. project.json restores everything. The other JSON files are
-// human-readable copies (calendar.json, scenes.json …); the CLI cannot read the dated holidays or the photo paths.
+// human-readable copies (calendar.json, backgrounds.json …); the CLI cannot read the dated holidays or the photo paths.
 // README.txt explains how to restore and names the app address.
 import { zipFiles, unzipBlob } from "./render.js";
 import { getPhoto, replaceAll, clearAll, allPhotoIds } from "./store.js";
@@ -16,11 +16,10 @@ export async function exportZip(project, includePhotos) {
   const files = [
     { path: "README.txt", bytes: new TextEncoder().encode(buildReadme({ url: appUrl(APP_URL, location), repo: REPO_URL, withPhotos: includePhotos, year: project.year, name: project.name })) },
     { path: "project.json", bytes: text(project) },
-    { path: "calendar.json", bytes: text({ name: project.name, year: project.year }) },
+    { path: "calendar.json", bytes: text({ name: project.name, year: project.year, orientation: project.orientation }) },
     { path: "common_holiday.json", bytes: text({ holidays: project.holidays }) },
-    { path: "kita_holiday.json", bytes: text({ closing_days: project.closing_days }) },
     { path: "img.json", bytes: text(buildImg(project)) },
-    { path: "scenes.json", bytes: text(project.scenes) },
+    { path: "backgrounds.json", bytes: text({ background: project.background, month_backgrounds: project.month_backgrounds }) },
   ];
   if (includePhotos) for (const id of await allPhotoIds()) files.push({ path: `photos/${id}.jpg`, bytes: await bytesOf(id) });
   return zipFiles(files);
@@ -38,9 +37,10 @@ export async function importZip(file, { styleOnly = false } = {}) {
   const project = JSON.parse(new TextDecoder().decode(entry.bytes));
   validateProject(project);
   if (styleOnly) Object.assign(project, { photos: {}, slots: {}, year: Math.max(project.year, new Date().getFullYear() + 1) });
-  const bgIds = new Set(Object.values(project.scenes.seasons).map(s => s.image).filter(Boolean));
   const photos = new Map(files.filter(f => f.path.startsWith("photos/")).map(f => [f.path.slice(7, -4), f.bytes]));
-  for (const s of Object.values(project.scenes.seasons)) if (s.image && !photos.has(s.image)) delete s.image;  // exported without photos
+  const backgrounds = [project.background, ...Object.values(project.month_backgrounds || {})];
+  for (const b of backgrounds) if (b.image && !photos.has(b.image)) delete b.image;  // exported without photos
+  const bgIds = new Set(backgrounds.map(b => b.image));
   for (const id of Object.keys(project.photos)) if (!photos.has(id)) {  // exported without photos: forget the missing ones
     delete project.photos[id];
     for (const slots of Object.values(project.slots)) slots.forEach((s, i) => { if (s === id) slots[i] = null; });
@@ -59,7 +59,7 @@ export const loadSection = {
       <p class="hint">Noch keine Sicherung vorhanden? Dann geh einfach zum nächsten Reiter „Projekt“ und beginne dort.</p>
       <p><button id="import-btn" class="primary">Sicherungsdatei öffnen …</button></p>
       <p><button id="import-style-btn">Ohne Fotos öffnen (nur Stil) …</button></p>
-      <p class="hint">Übernimmt Name, Farben, Hintergründe, Termine und Einstellungen, zum Beispiel vom letzten Jahr, aber keine Fotos. Ein vergangenes Jahr wird auf das nächste gesetzt.</p>
+      <p class="hint">Übernimmt Name, Format, Farben, Hintergründe, Termine und Einstellungen, zum Beispiel vom letzten Jahr, aber keine Fotos. Ein vergangenes Jahr wird auf das nächste gesetzt.</p>
       <input id="import-file" type="file" accept=".zip,application/zip" hidden>
       <p id="load-status" class="hint" role="status"></p>`;
     const input = box.querySelector("#import-file");

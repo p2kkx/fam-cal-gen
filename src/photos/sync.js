@@ -1,20 +1,15 @@
 // Maps the project (photos, slots, crops) onto what render_core.py expects: img.json content and files below img/.
 import { getPhoto } from "../store.js";
+import { area, autoLayout } from "./layout.js";
 
 export const MONTH_DIRS = ["01_januar", "02_februar", "03_maerz", "04_april", "05_mai", "06_juni", "07_juli", "08_august", "09_september", "10_oktober", "11_november", "12_dezember"];
-export const FRAMES = { month: { aspect: 3 / 2 }, cover: { aspect: 303 / 213, widthMm: 303 } };  // photo aspect, COVER_W/H of render_core.py
 export const MAX_PHOTOS = 8;
-// Printed photo width in mm by number of photos on the page; kept equal to render_core.photo_layout by tests/test_photo_layouts.py
-export const PHOTO_WIDTH_MM = {"framed": {"1": 190, "2": 125.5, "3": 109.5, "4": 105, "5": 79, "6": 79, "7": 58.1, "8": 58.1}, "plain": {"1": 190, "2": 133.5, "3": 132.8, "4": 132.8, "5": 87, "6": 87, "7": 63.8, "8": 63.8}};
-
-/** Number of photos shown on a month page: the layout adapts to it (1..8). */
-export const shownCount = (project, page) => Math.min(MAX_PHOTOS, enabledCount(project, page));
 
 /** Printed width (mm) of the photos of a page, for the resolution warning. */
 export function photoWidthMm(project, page) {
-  if (page === "cover") return FRAMES.cover.widthMm;
-  const n = Math.max(1, shownCount(project, page));
-  return PHOTO_WIDTH_MM[project.photo_frame === false ? "plain" : "framed"][n];
+  if (page === "cover") return area(project).w + 6;
+  const n = Math.max(1, Math.min(MAX_PHOTOS, enabledCount(project, page)));
+  return autoLayout(n, project.photo_frame === true, area(project))[0].pw;
 }
 
 const cropOf = photo => {
@@ -29,15 +24,18 @@ export function placements(project, pages) {
     const ids = project.slots[page] || [];
     ids.forEach((id, i) => {
       if (!id || !project.photos[id]) return;
-      if (page === "cover" && project.photos[id].crop?.disabled) return;  // left out: the drawn seasons are shown instead
+      if (page === "cover" && project.photos[id].crop?.disabled) return;  // left out: the background is shown instead
       out.push(page === "cover" ? { page, id, path: `cover/${id}.jpg` } : { page, id, path: `${MONTH_DIRS[Number(page) - 1]}/${i + 1}_${id}.jpg` });
     });
   }
   return out;
 }
 
-/** Uploaded season backgrounds: [{id, path}], id = key in the photo store, path below img/ for the renderer. */
-export const backgroundPlacements = project => Object.entries(project.scenes.seasons).filter(([, s]) => s.image).map(([name, s]) => ({ id: s.image, path: `_bg/${name}.jpg` }));
+/** Uploaded backgrounds of the given pages: [{id, path}], id = key in the photo store, path below img/ for the renderer. */
+export function backgroundPlacements(project, pages) {
+  const ids = pages.map(p => (project.month_backgrounds?.[p] || project.background).image).filter(Boolean);
+  return [...new Set(ids)].map(id => ({ id, path: `_bg/${id.slice(3)}.jpg` }));
+}
 
 /** img.json content for all placed photos. */
 export function buildImg(project) {
@@ -51,8 +49,8 @@ export function buildImg(project) {
 }
 
 export async function photoFiles(project, pages) {
-  return Promise.all([...placements(project, pages), ...backgroundPlacements(project)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
+  return Promise.all([...placements(project, pages), ...backgroundPlacements(project, pages)].map(async p => ({ path: p.path, bytes: new Uint8Array(await (await getPhoto(p.id)).arrayBuffer()) })));
 }
 
-/** Number of enabled photos in a month (the calendar shows up to 4). */
+/** Number of enabled photos in a month (the calendar shows up to 8). */
 export const enabledCount = (project, page) => (project.slots[page] || []).filter(id => id && project.photos[id] && !project.photos[id].crop?.disabled).length;

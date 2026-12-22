@@ -10,7 +10,7 @@ const png = (w, h, color) => new Promise(r => { const c = Object.assign(document
   const app = win().calGen;
   // 1. a full render survives a preview request that starts while it runs
   const full = app.renderAll();
-  app.update(p => { p.name = "Race Kita"; });  // schedules a preview
+  app.update(p => { p.name = "Race Familie"; });  // schedules a preview
   doc().getElementById("next").click();
   await sleep(600);
   const blob = await full;

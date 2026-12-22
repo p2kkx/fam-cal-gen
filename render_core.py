@@ -1,11 +1,11 @@
-"""Kita calendar renderer (adapted from render_cal.py of cal-gen): A3 portrait, top half artwork, bottom half month grid.
+"""Family calendar renderer (adapted from kita-cal-gen): A3 portrait or landscape, photos on a background on top, month grid below.
 
 render_pdf() takes the project data as a dict and returns PDF bytes. It runs in CPython and in Pyodide.
-Artwork folders under img_root: cover/ (1 image) and 01_januar ... 12_dezember (first 4 images, alphabetical).
+Artwork folders under img_root: cover/ (1 image), 01_januar ... 12_dezember (first 8 images, alphabetical)
+and _bg/ (uploaded backgrounds: all.jpg, cover.jpg, 01.jpg ...).
 """
 import calendar
 import io
-import json
 import math
 import os
 import random
@@ -22,80 +22,32 @@ from reportlab.pdfgen import canvas
 rl_config.useA85 = 0  # ASCII85 for image streams is pure Python (very slow, +25 % size); binary streams are valid PDF
 
 MM = 72 / 25.4
-PAGE_W, PAGE_H = 297 * MM, 420 * MM  # final (trimmed) size, DIN A3
-BLEED = 3 * MM  # SAXOPRINT Monatskalender: data size 303 x 426 mm, edge-to-edge content runs into this
+CAL_H = 105 * MM  # height of the calendar part at the bottom, the same in both formats
+BLEED = 3 * MM  # SAXOPRINT Monatskalender: edge-to-edge content runs into this
 BINDING = 20 * MM  # SAXOPRINT: keep content this far from the Wire-O binding at the top edge
-PHOTO_W, PHOTO_H = 105 * MM, 70 * MM  # month photo size on the page
-PHOTO_ASPECT = PHOTO_W / PHOTO_H
-COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED  # cover image incl. bleed
-COVER_ASPECT = COVER_W / COVER_H
 JPEG_QUALITY = 88  # quality of the photos embedded in the PDF
 PHOTO_LAYOUTS = {}  # hand-placed photos per month (set by render_pdf)
-PHOTO_FRAME = True  # white frame around the month photos (set by render_pdf)
+PHOTO_FRAME = False  # white frame around the month photos (set by render_pdf)
 PREVIEW = False  # fast, low resolution rendering for the editor preview (set by render_pdf)
 DEFAULT_PRINT = {"bleed_mm": 3, "binding_mm": 20, "jpeg_quality": 88, "min_dpi": 150}  # min_dpi is only used by the editor
+DEFAULT_COLORS = {"accent": "#C0703A"}  # Sundays
+DEFAULT_BACKGROUND = {"pattern": "twigs", "base": "#F1E2C6", "color": "#D2A35C", "opacity": 0.5, "scale": 1.0}
 
 
-def set_print(p):
-    """Apply the print settings (missing keys use DEFAULT_PRINT): bleed, Wire-O clearance and photo JPEG quality."""
-    global BLEED, BINDING, COVER_W, COVER_H, COVER_ASPECT, JPEG_QUALITY
+def set_print(p, orientation="portrait"):
+    """Apply page format and print settings (missing keys use DEFAULT_PRINT)."""
+    global PAGE_W, PAGE_H, ART_H, BLEED, BINDING, JPEG_QUALITY
     p = {**DEFAULT_PRINT, **(p or {})}
+    PAGE_W, PAGE_H = (420 * MM, 297 * MM) if orientation == "landscape" else (297 * MM, 420 * MM)  # trimmed DIN A3
+    ART_H = PAGE_H - CAL_H
     BLEED, BINDING, JPEG_QUALITY = p["bleed_mm"] * MM, p["binding_mm"] * MM, int(p["jpeg_quality"])
-    COVER_W, COVER_H = PAGE_W + 2 * BLEED, PAGE_H / 2 + BLEED
-    COVER_ASPECT = COVER_W / COVER_H
+
+
+set_print(None)
 
 MONTHS = ["JANUAR", "FEBRUAR", "MÄRZ", "APRIL", "MAI", "JUNI", "JULI", "AUGUST",
           "SEPTEMBER", "OKTOBER", "NOVEMBER", "DEZEMBER"]
-WEEKDAYS = ["MONTAG", "DIENSTAG", "MITTWOCH", "DONNERSTAG", "FREITAG", "SAMSTAG", "SONNTAG"]
-# weekday column colours (as in the example): Mo orange, Di yellow, Mi green, Do blue, Fr red, Sa/So grey
-COL = ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8E"]
-
-# day bubble colours: Kita closing day grey-blue, public holiday orange-red, other notable day blue
-BUBBLE = {"kita": "#D3D9E3", "holiday": "#F5A98A", "other": "#B3D0F0"}
-DEFAULT_COLORS = {"weekdays": list(COL), "bubbles": dict(BUBBLE)}
-
-
-def set_colors(colors):
-    """Weekday column colours (Mo..So, also the letters of the title) and day bubble colours; edited in place."""
-    COL[:] = colors["weekdays"]
-    BUBBLE.update(colors["bubbles"])
-
-SEASONS = {}  # season: (label, main colour, dark colour, light background); filled from the scenes by set_scenes()
-SCENES = {}
-
-
-def set_scenes(scenes):
-    """Make `scenes` (see default_scenes.json) the active season backgrounds and colours."""
-    SCENES.clear()
-    SCENES.update(scenes)
-    for name, sc in scenes["seasons"].items():
-        SEASONS[name] = (sc["label"], sc["main"], sc["dark"], sc["light"])
-
-
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "default_scenes.json"), encoding="utf-8") as _f:
-    DEFAULT_SCENES = json.load(_f)
-set_scenes(DEFAULT_SCENES)
-
-
-# astronomical season starts (month, day); approximate fixed dates, fine for a wall calendar
-SEASON_STARTS = [((3, 20), "spring"), ((6, 21), "summer"), ((9, 23), "autumn"), ((12, 21), "winter")]
-
-
-def season_on(d):
-    cur = "winter"
-    for (m, day), name in SEASON_STARTS:
-        if (d.month, d.day) >= (m, day):
-            cur = name
-    return cur
-
-
-def season_spans(year, month):
-    """Seasons present in a month, in order, plus the main one (most days)."""
-    days = {}
-    for n in range(1, calendar.monthrange(year, month)[1] + 1):
-        days.setdefault(season_on(date(year, month, n)), 0)
-        days[season_on(date(year, month, n))] += 1
-    return list(days), max(days, key=days.get)
+WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 
 def easter(year):
@@ -113,13 +65,7 @@ def easter(year):
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BG_ROOT = ""  # folder with uploaded season backgrounds (<season>.jpg), set by render_pdf
 IMG = {"images": {}}  # img.json content of the project being rendered (set by render_pdf)
-
-
-def resolve_year(value):
-    """calendar.json year: a number, or "next" (the default) = the year after the current one."""
-    return date.today().year + 1 if value in (None, "next") else int(value)
 
 
 def img_settings():
@@ -149,155 +95,162 @@ def rule_date(year, rule):
     raise ValueError(f"unknown date rule: {rule}")
 
 
-def events_for(year, holidays, closing_days):
-    """{date: [(text, kind)]} with kind kita | holiday | other, from the holiday rules and the closing days."""
+def events_for(year, holidays):
+    """{date: [(name, is_public_holiday)]} from the holiday rules."""
     ev = {}
     for rule in holidays:
         if rule.get("off"):
             continue  # switched off in the editor
         if "date" in rule and not rule["date"].startswith(f"{year}-"):
             continue  # dated entries only apply to their own year
-        ev.setdefault(rule_date(year, rule), []).append((rule["name"], "holiday" if rule["holiday"] else "other"))
-    for item in closing_days:
-        start = date.fromisoformat(item.get("from", item.get("date")))
-        end = date.fromisoformat(item.get("to", item.get("date")))
-        for n in range((end - start).days + 1):
-            ev.setdefault(start + timedelta(days=n), []).insert(0, (item["name"], "kita"))  # first = bottom bubble
-    for d, items in ev.items():  # the Kita is closed on public holidays that fall on a weekday
-        if d.weekday() < 5 and any(k == "holiday" for _, k in items) and not any(k == "kita" for _, k in items):
-            items.insert(0, ("Kita zu", "kita"))
+        ev.setdefault(rule_date(year, rule), []).append((rule["name"], bool(rule["holiday"])))
     return ev
 
 
-# ---------------------------------------------------------------- placeholder art
-def hexc(c):
-    return HexColor(c)
+# ---------------------------------------------------------------- background patterns
+# Each draws into (0, 0, w, h); u = one millimetre times the chosen size. Colour and opacity are already set.
+def _grid(w, h, dx, dy, stagger=0.0):
+    """(row, column, x, y) of a grid that overhangs the area by one cell on each side."""
+    for r in range(-1, int(h / dy) + 2):
+        for i in range(-1, int(w / dx) + 2):
+            yield r, i, i * dx + (r % 2) * stagger, r * dy
 
 
-def cloud(c, x, y, s, col="#FFFFFF"):
-    c.setFillColor(hexc(col))
-    for dx, dy, r in [(0, 0, 1), (1.0, 0.25, 1.3), (2.1, 0, 1.1), (1.0, -0.2, 1.1)]:
-        c.circle(x + dx * s, y + dy * s, r * s, stroke=0, fill=1)
+def _polygon(c, pts, stroke=0, fill=1):
+    p = c.beginPath()
+    p.moveTo(*pts[0])
+    for pt in pts[1:]:
+        p.lineTo(*pt)
+    p.close()
+    c.drawPath(p, stroke=stroke, fill=fill)
 
 
-def tree(c, x, y, h, crown, trunk="#7A4B25", style="round"):
-    c.setFillColor(hexc(trunk))
-    c.rect(x - h * 0.05, y, h * 0.1, h * 0.45, stroke=0, fill=1)
-    c.setFillColor(hexc(crown))
-    if style == "round":
-        c.circle(x, y + h * 0.62, h * 0.34, stroke=0, fill=1)
-        c.circle(x - h * 0.2, y + h * 0.5, h * 0.22, stroke=0, fill=1)
-        c.circle(x + h * 0.2, y + h * 0.5, h * 0.22, stroke=0, fill=1)
-    else:  # fir
-        for i in range(3):
-            w = h * (0.32 - i * 0.07)
-            yy = y + h * (0.3 + i * 0.22)
-            p = c.beginPath()
-            p.moveTo(x - w, yy)
-            p.lineTo(x + w, yy)
-            p.lineTo(x, yy + h * 0.32)
-            p.close()
-            c.drawPath(p, stroke=0, fill=1)
+def _twigs(c, w, h, u, rnd):
+    c.setLineWidth(0.7 * u)
+    c.setLineCap(1)
+    for _, _, x, y in _grid(w, h, 36 * u, 40 * u, 18 * u):
+        c.saveState()
+        c.translate(x + rnd.uniform(-5, 5) * u, y + rnd.uniform(-5, 5) * u)
+        c.rotate(rnd.uniform(-60, 60))
+        c.line(0, -11 * u, 0, 9 * u)
+        for k, ly in enumerate((-7, -3, 1, 5, 9)):
+            c.saveState()
+            c.translate(0, ly * u)
+            c.rotate(90 if ly == 9 else (38 if k % 2 else 142))
+            c.ellipse(1 * u, -1.6 * u, 8 * u, 1.6 * u, stroke=0, fill=1)
+            c.restoreState()
+        c.restoreState()
 
 
-def flower(c, x, y, r, petal, centre="#FFD43B"):
-    c.setFillColor(hexc(petal))
-    for i in range(6):
-        a = i * math.pi / 3
-        c.circle(x + math.cos(a) * r, y + math.sin(a) * r, r * 0.65, stroke=0, fill=1)
-    c.setFillColor(hexc(centre))
-    c.circle(x, y, r * 0.6, stroke=0, fill=1)
+def _dots(c, w, h, u, rnd):
+    for _, _, x, y in _grid(w, h, 14 * u, 12 * u, 7 * u):
+        c.circle(x, y, 2.4 * u, stroke=0, fill=1)
 
 
-def sun(c, x, y, r):
-    c.setStrokeColor(hexc("#FFC400"))
-    c.setLineWidth(r * 0.14)
-    for i in range(14):
-        a = i * 2 * math.pi / 14
-        c.line(x + math.cos(a) * r * 1.25, y + math.sin(a) * r * 1.25,
-               x + math.cos(a) * r * 1.7, y + math.sin(a) * r * 1.7)
-    c.setFillColor(hexc("#FFD43B"))
-    c.circle(x, y, r, stroke=0, fill=1)
+def _stripes(c, w, h, u, rnd):
+    step = 18 * u
+    x = -h
+    while x < w:
+        _polygon(c, [(x, 0), (x + 7 * u, 0), (x + 7 * u + h, h), (x + h, h)])
+        x += step
 
 
-def leaf(c, x, y, s, col, rot):
-    c.saveState()
-    c.translate(x, y)
-    c.rotate(rot)
-    c.setFillColor(hexc(col))
-    c.ellipse(-s, -s * 0.55, s, s * 0.55, stroke=0, fill=1)
-    c.setStrokeColor(hexc("#00000030"))
-    c.setLineWidth(1)
-    c.line(-s, 0, s, 0)
-    c.restoreState()
+def _zigzag(c, w, h, u, rnd):
+    c.setLineWidth(3.5 * u)
+    step, y = 10 * u, 0
+    while y < h + 16 * u:
+        p = c.beginPath()
+        p.moveTo(-step, y)
+        for i in range(int(w / step) + 3):
+            p.lineTo(i * step, y + (8 * u if i % 2 == 0 else 0))
+        c.drawPath(p, stroke=1, fill=0)
+        y += 18 * u
 
 
-def snowflake(c, x, y, r):
-    c.setStrokeColor(white)
-    c.setLineWidth(r * 0.14)
-    for i in range(3):
-        a = i * math.pi / 3
-        c.line(x - math.cos(a) * r, y - math.sin(a) * r, x + math.cos(a) * r, y + math.sin(a) * r)
+def _triangles(c, w, h, u, rnd):
+    a, th = 22 * u, 19 * u
+    for r, i, x, y in _grid(w, h, a, th, a / 2):
+        if rnd.random() < 0.55:
+            _polygon(c, [(x, y), (x + a, y), (x + a / 2, y + th)])
+        if rnd.random() < 0.2:
+            _polygon(c, [(x + a / 2, y + th), (x + a * 1.5, y + th), (x + a, y)])
 
 
-def draw_art(c, month, x, y, w, h, season, gh=0.35):
-    """Improvised scene per month, clipped into the rectangle (x, y, w, h).
+def _honeycomb(c, w, h, u, rnd):
+    r = 11 * u
+    c.setLineWidth(1 * u)
+    for _, _, x, y in _grid(w, h, r * math.sqrt(3), r * 1.5, r * math.sqrt(3) / 2):
+        _polygon(c, [(x + r * math.cos(math.radians(60 * k + 30)), y + r * math.sin(math.radians(60 * k + 30))) for k in range(6)], stroke=1, fill=0)
 
-    gh: ground height as a fraction of h. Trees are always rooted in the ground."""
-    k = gh / 0.35  # scale for trees and ground decoration
-    sc = SCENES["seasons"][season]
-    rnd = random.Random(month * 7919 if sc.get("seed") is None else sc["seed"])
+
+def _waves(c, w, h, u, rnd):
+    c.setLineWidth(1.6 * u)
+    y = 0
+    while y < h + 12 * u:
+        p = c.beginPath()
+        p.moveTo(-2 * u, y)
+        x = -2 * u
+        while x < w + 2 * u:
+            x += 2 * u
+            p.lineTo(x, y + 4 * u * math.sin(x / (32 * u) * 2 * math.pi))
+        c.drawPath(p, stroke=1, fill=0)
+        y += 12 * u
+
+
+def _fans(c, w, h, u, rnd):
+    r = 13 * u
+    c.setLineWidth(1 * u)
+    for _, _, x, y in _grid(w, h, 2 * r, r, r):
+        for k in (1.0, 0.68, 0.36):
+            c.arc(x - r * k, y - r * k, x + r * k, y + r * k, 0, 180)
+
+
+def _diamonds(c, w, h, u, rnd):
+    dw, dh = 9 * u, 13 * u
+    for _, _, x, y in _grid(w, h, 24 * u, 17 * u, 12 * u):
+        _polygon(c, [(x - dw / 2, y), (x, y + dh / 2), (x + dw / 2, y), (x, y - dh / 2)])
+
+
+def _terrazzo(c, w, h, u, rnd):
+    for _, _, x, y in _grid(w, h, 15 * u, 15 * u):
+        cx, cy, start = x + rnd.uniform(-6, 6) * u, y + rnd.uniform(-6, 6) * u, rnd.uniform(0, math.tau)
+        n = rnd.choice((3, 4, 5))
+        pts = []
+        for k in range(n):
+            a, d = start + k * math.tau / n, rnd.uniform(1.5, 4.8) * u
+            pts.append((cx + d * math.cos(a), cy + d * math.sin(a)))
+        _polygon(c, pts)
+
+
+PATTERNS = {"none": None, "twigs": _twigs, "dots": _dots, "stripes": _stripes, "zigzag": _zigzag, "triangles": _triangles,
+            "honeycomb": _honeycomb, "waves": _waves, "fans": _fans, "diamonds": _diamonds, "terrazzo": _terrazzo}
+
+
+def background_for(project, page):
+    """Background of a page: its own one, else the one for the whole year."""
+    own = (project.get("month_backgrounds") or {}).get(page)
+    return {**DEFAULT_BACKGROUND, **(own or project.get("background") or {})}
+
+
+def draw_background(c, bg, x, y, w, h, root):
+    """Base colour, then the uploaded image (if any, else the pattern) with the chosen opacity, clipped to the area."""
     c.saveState()
     p = c.beginPath()
     p.rect(x, y, w, h)
     c.clipPath(p, stroke=0, fill=0)
-    bg = os.path.join(BG_ROOT, f"{season}.jpg")
-    if sc.get("image") and os.path.exists(bg):  # an uploaded background replaces the drawn scene
-        draw_pil(c, load_crop(bg, w / h, 1800, sc.get("crop") or {}), x, y, w, h)  # crop: rotate/zoom/offset like photos
-        c.restoreState()
-        return
-    sky, ground = sc["sky"], sc["ground"]
-    c.setFillColor(hexc(sky))
+    c.setFillColor(HexColor(bg["base"]))
     c.rect(x, y, w, h, stroke=0, fill=1)
-    c.translate(x, y)
-
-    for i in range(sc["clouds"]):
-        cloud(c, rnd.uniform(0.05, 0.9) * w, h * rnd.uniform(0.72, 0.92), h * 0.03)
-    if sc["sun"]:
-        sun(c, w * 0.85, h * 0.8, h * 0.07)
-
-    # hills
-    c.setFillColor(hexc(ground))
-    hill = c.beginPath()
-    hill.moveTo(0, 0)
-    hill.lineTo(0, h * gh)
-    for i in range(0, 101):
-        t = i / 100
-        hill.lineTo(t * w, h * (gh + 0.07 * k * math.sin(t * 7 + month)))
-    hill.lineTo(w, 0)
-    hill.close()
-    c.drawPath(hill, stroke=0, fill=1)
-
-    # trees
-    crowns = sc["crowns"]
-    for i in range(7):
-        tx = w * (0.08 + i * 0.14) + rnd.uniform(-20, 20)
-        th = h * rnd.uniform(0.35, 0.5) * (0.6 + 0.4 * k)
-        col = rnd.choice(crowns) if len(crowns) > 1 else crowns[0]
-        tree(c, tx, h * (gh - 0.13 * k + rnd.uniform(0, 0.05 * k)), th, col, style=sc["tree_style"])
-
-    # foreground decoration
-    n, cols = sc["decoration_count"], sc["decoration_colors"]
-    if sc["decoration"] == "flowers":
-        for i in range(n):
-            flower(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.2 * k), h * (0.012 if season == "spring" else 0.015),
-                   rnd.choice(cols), sc["decoration_centre"])
-    elif sc["decoration"] == "leaves":
-        for i in range(n):
-            leaf(c, rnd.uniform(0, w), rnd.uniform(0, h * 0.9), h * 0.016, rnd.choice(cols), rnd.uniform(0, 360))
-    else:
-        for i in range(n):
-            snowflake(c, rnd.uniform(0, w), rnd.uniform(0, h), h * rnd.uniform(0.008, 0.02))
+    path = os.path.join(root, "_bg", bg["image"][3:] + ".jpg") if bg.get("image") else ""
+    if path and os.path.exists(path):
+        c.setFillAlpha(bg["opacity"])
+        draw_pil(c, load_crop(path, w / h, 2600, bg.get("crop") or {}), x, y, w, h)
+    elif PATTERNS.get(bg["pattern"]):
+        c.translate(x, y)
+        c.setFillColor(HexColor(bg["color"]))
+        c.setStrokeColor(HexColor(bg["color"]))
+        c.setFillAlpha(bg["opacity"])  # after the colours: setting a colour resets the alpha
+        c.setStrokeAlpha(bg["opacity"])
+        PATTERNS[bg["pattern"]](c, w, h, MM * bg["scale"], random.Random(7))  # fixed seed: every render looks the same
     c.restoreState()
 
 
@@ -367,9 +320,7 @@ def images_in(art_dir, folder, limit):
 
 
 GAP = 6  # mm between photos
-ROWS = {1: [1], 2: [2], 3: [2, 1], 4: [2, 2], 5: [3, 2], 6: [3, 3], 7: [4, 3], 8: [4, 4]}  # photos per row, top row first
 TILT = [2.0, -2.5, -1.5, 2.5, 1.5, -2.0, 2.0, -1.5]  # degrees, counter-clockwise (framed photos only)
-CLASSIC = [(0.27, 0.68, 2.0), (0.73, 0.69, -2.5), (0.27, 0.255, -1.5), (0.73, 0.245, 2.5)]  # 4 framed photos: centre fractions + tilt
 
 
 def _custom_boxes(n, framed, custom):
@@ -396,30 +347,27 @@ def photo_layout(n, framed, area_w, area_h, custom=None):
     """Where n (1..8) photos of 3:2 go in an area_w x area_h mm artwork zone (origin bottom left).
 
     Returns one dict per photo: x, y, w, h = the frame (the photo itself when unframed) in mm, pw, ph = the photo,
-    side, top, bot = frame borders, rot = tilt. Photos keep 7 mm from the bottom (season stripe) and 20 mm from the top
-    (Wire-O binding); the arrangement is centred in that band. Four framed photos keep the classic 105 mm layout."""
+    side, top, bot = frame borders, rot = tilt. Photos keep 12 mm from the sides and the bottom and 20 mm from the top
+    (Wire-O binding). The number of rows is the one that makes the photos largest."""
     boxes = _custom_boxes(n, framed, custom)
     if boxes:
         return boxes
-    if framed and n == 4:
-        pw = PHOTO_W / MM
-        ph, side, top, bot = pw / 1.5, 4, 5.5, 10
-        return [{"x": area_w * fx - (pw + 2 * side) / 2, "y": area_h * fy - (ph + top + bot) / 2, "w": pw + 2 * side, "h": ph + top + bot,
-                 "pw": pw, "ph": ph, "side": side, "top": top, "bot": bot, "rot": rot} for fx, fy, rot in CLASSIC]
-    rows = ROWS[n]
-    cols, nrows = max(rows), len(rows)
-    k = 1 if cols <= 3 else 0.7  # thinner frame borders for many small photos
-    side, top, bot = (4 * k, 5.5 * k, 10 * k) if framed else (0, 0, 0)
-    band_x, band_w = 12, area_w - 24
-    band_y, band_h = 7, area_h - 27
-    pw_w = (band_w - (cols - 1) * GAP) / cols - 2 * side
-    pw_h = ((band_h - (nrows - 1) * GAP) / nrows - top - bot) * 1.5
-    pw = min(pw_w, pw_h, 190)
+    band_x, band_w, band_y, band_h = 12, area_w - 24, 12, area_h - 32
+    best = None
+    for nrows in range(1, n + 1):
+        cols = math.ceil(n / nrows)
+        k = 1 if cols <= 3 else 0.7  # thinner frame borders for many small photos
+        side, top, bot = (4 * k, 5.5 * k, 10 * k) if framed else (0, 0, 0)
+        pw = min((band_w - (cols - 1) * GAP) / cols - 2 * side, ((band_h - (nrows - 1) * GAP) / nrows - top - bot) * 1.5)
+        if best is None or pw > best[0]:
+            best = (pw, nrows, side, top, bot)
+    pw, nrows, side, top, bot = best
     ph = pw / 1.5
     fw, fh = pw + 2 * side, ph + top + bot
     y_top = band_y + band_h - (band_h - (nrows * fh + (nrows - 1) * GAP)) / 2
     out = []
-    for r, count in enumerate(rows):
+    for r in range(nrows):
+        count = n // nrows + (1 if r < n % nrows else 0)
         x0 = band_x + (band_w - (count * fw + (count - 1) * GAP)) / 2
         for j in range(count):
             out.append({"x": x0 + j * (fw + GAP), "y": y_top - fh - r * (fh + GAP), "w": fw, "h": fh, "pw": pw, "ph": ph,
@@ -443,7 +391,7 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
     Framed: slightly tilted prints with a white border and a soft shadow. The tilt of the photo itself is applied with a
     high quality resampling (not by rotating the page), because PDF viewers draw rotated bitmaps with jagged lines. The
     rotated photo is embedded upright with white corners; the frame is big enough to hide them.
-    Unframed: straight photos with rounded corners and a soft shadow."""
+    Unframed: the bare photos."""
     boxes = photo_layout(len(paths), framed, w / MM, h / MM, custom)
     order = draw_order(custom, len(paths)) if len(boxes) == len(paths) and _custom_boxes(len(paths), framed, custom) else range(len(paths))
     for path, b in ((paths[i], boxes[i]) for i in order):
@@ -452,15 +400,8 @@ def draw_photos(c, paths, x, y, w, h, framed=True, custom=None):
         dy = -fh / 2 + bot + ph / 2                  # photo centre relative to the frame centre
         c.saveState()
         c.translate(x + (b["x"] + b["w"] / 2) * MM, y + (b["y"] + b["h"] / 2) * MM)
-        if not framed:
-            c.saveState()                                          # soft shadow
-            c.setFillColor(HexColor("#000000"))
-            c.setFillAlpha(0.18)
-            c.roundRect(-fw / 2 + 1.5 * MM, -fh / 2 - 1.5 * MM, fw, fh, 1 * MM, stroke=0, fill=1)
-            c.restoreState()
-            clip = c.beginPath()
-            clip.roundRect(-fw / 2, -fh / 2, fw, fh, 1 * MM)
-            c.clipPath(clip, stroke=0, fill=0)
+        if not framed:  # plain print: straight edges, no shadow
+            c.rotate(rot)
             draw_pil(c, load_crop(path, pw / ph), -fw / 2, -fh / 2, fw, fh)
             c.restoreState()
             continue
@@ -507,35 +448,6 @@ def fonts():
     return "Helvetica", "Helvetica-Bold"
 
 
-def tally(c, x, y, n, col, h):
-    """Tally marks in groups of five, as on the example page."""
-    c.setStrokeColor(hexc(col))
-    c.setLineWidth(h * 0.18)
-    c.setLineCap(1)
-    for i in range(n):
-        gx = x + (i // 5) * h * 2.6 + (i % 5) * h * 0.4  # clear gap between groups of five
-        c.line(gx, y, gx, y + h)
-    return x + (n - 1) // 5 * h * 2.6 + ((n - 1) % 5) * h * 0.4
-
-
-def draw_badge(c, bx, by, bw, bh, season, month, f_bold):
-    label, col = SEASONS[season][0], SEASONS[season][1]
-    c.setFillColor(hexc(col))
-    c.roundRect(bx, by, bw, bh, 2 * MM, stroke=0, fill=1)
-    c.setFillColor(white)
-    c.roundRect(bx + 3 * MM, by + 9 * MM, bw - 6 * MM, bh - 12 * MM, 1.5 * MM, stroke=0, fill=1)
-    c.saveState()
-    c.translate(bx + 3 * MM, by + 9 * MM)
-    mini = c.beginPath()
-    mini.rect(0, 0, bw - 6 * MM, bh - 12 * MM)
-    c.clipPath(mini, stroke=0, fill=0)
-    draw_art(c, month, 0, 0, bw - 6 * MM, bh - 12 * MM, season)
-    c.restoreState()
-    c.setFillColor(white)
-    c.setFont(f_bold, 11)
-    c.drawCentredString(bx + bw / 2, by + 3 * MM, label)
-
-
 def cover_choice(art_dir):
     """(path, adjust) of the cover: the image chosen in img.json, else the first file in <art_dir>/cover."""
     cover = img_settings().get("cover")
@@ -545,227 +457,128 @@ def cover_choice(art_dir):
     return (files[0], None) if files else None
 
 
-def draw_cover(c, year, name, art_dir, f_reg, f_bold):
-    art_h = PAGE_H / 2
-    c.setFillColor(hexc(SCENES["cover_bg"]))
-    c.rect(-BLEED, -BLEED, PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED, stroke=0, fill=1)
+def panel_colour(bg):
+    """The calendar part: the base colour, mostly white, so text stays readable on any choice."""
+    base = HexColor(bg["base"])
+    return HexColor("#%02X%02X%02X" % tuple(round(255 - (255 - v * 255) * 0.35) for v in (base.red, base.green, base.blue)))
+
+
+def draw_frame(c, bg, art_dir):
+    """Background on top, plain calendar panel below."""
+    c.setFillColor(panel_colour(bg))
+    c.rect(-BLEED, -BLEED, PAGE_W + 2 * BLEED, CAL_H + BLEED, stroke=0, fill=1)
+    draw_background(c, bg, -BLEED, CAL_H, PAGE_W + 2 * BLEED, ART_H + BLEED, art_dir)
+
+
+def spaced(c, x, y, text, font, size, space):
+    """Centred letter-spaced text."""
+    w = c.stringWidth(text, font, size) + space * (len(text) - 1)
+    c.setFont(font, size)
+    c.drawString(x - w / 2, y, text, charSpace=space)
+
+
+def draw_cover(c, year, name, bg, art_dir, f_reg, f_bold):
+    draw_frame(c, bg, art_dir)
     cover = cover_choice(art_dir)
     if cover:
-        draw_artwork(c, cover[0], -BLEED, PAGE_H - art_h, COVER_W, COVER_H, max_px=3500, adjust=cover[1])
-    elif SCENES["cover_uses_scenes"]:  # no cover image: four seasons side by side
-        order = [("spring", 4), ("summer", 7), ("autumn", 10), ("winter", 1)]
-        sw = PAGE_W / 4
-        for i, (sn, m) in enumerate(order):
-            x0 = i * sw - (BLEED if i == 0 else 0)  # outer columns run into the bleed
-            w = sw + (BLEED if i in (0, 3) else 0)
-            draw_art(c, m, x0, PAGE_H - art_h, w, art_h + BLEED, sn)
-            c.setFillColor(hexc(SEASONS[sn][1]))
-            c.rect(x0, PAGE_H - art_h - 3 * MM, w, 3 * MM, stroke=0, fill=1)
-
-    # title
-    c.setFillColor(hexc("#2B2B2B"))
-    c.setFont(f_bold, 30)
-    c.drawCentredString(PAGE_W / 2, PAGE_H - art_h - 28 * MM, name.upper())
-    c.setFont(f_bold, 78)
-    title = "KALENDER"
-    tw = c.stringWidth(title, f_bold, 78)
-    sx = (PAGE_W - tw) / 2
-    cx = sx
-    for i, ch in enumerate(title):  # letters in weekday colours
-        c.setFillColor(hexc(COL[i % 5]))
-        c.drawString(cx, PAGE_H - art_h - 65 * MM, ch)
-        cx += c.stringWidth(ch, f_bold, 78)
-    c.setFillColor(hexc("#2B2B2B"))
-    c.setFont(f_bold, 64)
-    c.drawCentredString(PAGE_W / 2, PAGE_H - art_h - 95 * MM, str(year))
-
-    # four season badges
-    bw, bh = 52 * MM, 42 * MM
-    gap = (PAGE_W - 4 * bw) / 5
-    for i, (sn, m) in enumerate([("spring", 4), ("summer", 7), ("autumn", 10), ("winter", 1)]):
-        draw_badge(c, gap + i * (bw + gap), 20 * MM, bw, bh, sn, m, f_bold)
+        draw_artwork(c, cover[0], -BLEED, CAL_H, PAGE_W + 2 * BLEED, ART_H + BLEED, max_px=3500, adjust=cover[1])
+    c.setFillColor(HexColor("#2B2119"))
+    title, size = name.upper(), 36
+    while size > 14 and c.stringWidth(title, f_bold, size) + 4 * (len(title) - 1) > PAGE_W - 30 * MM:
+        size -= 1
+    spaced(c, PAGE_W / 2, CAL_H - 45 * MM, title, f_bold, size, 4)
+    spaced(c, PAGE_W / 2, CAL_H - 70 * MM, str(year), f_reg, 42, 10)
 
 
-def draw_page(c, year, month, ev, art_dir, f_reg, f_bold):
-    seasons, season = season_spans(year, month)  # background etc. follow the main season
-    s_label, s_col, s_dark, s_bg = SEASONS[season]
-    c.setFillColor(hexc(s_bg))
-    c.rect(-BLEED, -BLEED, PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED, stroke=0, fill=1)
-
-    # top half: artwork
-    art_h = PAGE_H / 2
-    photos = images_in(art_dir, month_dir(month), 8)
-    if photos:  # generated scene as backdrop, low ground so the trees stay rooted next to the photos
-        draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season, gh=0.14)
-        draw_photos(c, photos, 0, PAGE_H - art_h, PAGE_W, art_h - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"))  # 20 mm = the layout's own clearance
-    else:  # no photos yet: generated illustration
-        draw_art(c, month, -BLEED, PAGE_H - art_h, PAGE_W + 2 * BLEED, art_h + BLEED, season)
-    c.setFillColor(hexc(s_col))
-    c.rect(-BLEED, PAGE_H - art_h - 3 * MM, PAGE_W + 2 * BLEED, 3 * MM, stroke=0, fill=1)
-
-    # lower half
-    margin = 12 * MM
-    top = PAGE_H - art_h - 3 * MM
-    # header: month name, tally, year, season badge
-    hy = top - 17 * MM
-    c.setFillColor(hexc(s_col))
-    c.setFont(f_bold, 40)
-    name = MONTHS[month - 1]
-    c.drawString(margin, hy, name)
-    xx = margin + c.stringWidth(name, f_bold, 40) + 8 * MM
-    tally(c, xx, hy - 1 * MM, month, s_col, 11 * MM)
-    c.setFont(f_bold, 26)
-    c.drawString(margin, hy - 12 * MM, str(year))  # year below the month name
-
-    bw, bh = 34 * MM, 27 * MM
-    for i, sn in enumerate(reversed(seasons)):  # rightmost = last season of the month
-        draw_badge(c, PAGE_W - margin - bw - i * (bw + 3 * MM), top - 7 * MM - bh, bw, bh, sn, month, f_bold)
-
-    # grid
-    gx0 = margin
-    gw = PAGE_W - 2 * margin
-    colw = gw / 7
-    gtop = top - 38 * MM
-    head_h = 10 * MM
-    bottom = 10 * MM
-    first_wd, ndays = calendar.monthrange(year, month)
-    rows = math.ceil((first_wd + ndays) / 7)
-    rowh = (gtop - head_h - bottom) / rows  # fill the page for 4/5/6-week months
-
-    # coloured weekday columns (frame)
-    for i in range(7):
-        c.setFillColor(hexc(COL[i]))
-        c.rect(gx0 + i * colw, bottom, colw, head_h + rows * rowh, stroke=0, fill=1)
-        c.setFillColor(white)
-        c.setFont(f_bold, 8.5)
-        c.drawString(gx0 + i * colw + 2.5 * MM, gtop - head_h + 3.2 * MM, WEEKDAYS[i])
-        # dots = weekday number
-        # right-aligned; more than 5 dots -> two rows
-        n = i + 1
-        right = gx0 + (i + 1) * colw - 3.5 * MM
-        by0 = gtop - head_h
-        if n <= 5:
-            lines = [(n, by0 + 4.2 * MM)]
+def wrap(c, parts, font, size, width):
+    """Join parts with " | " into lines no wider than width."""
+    lines = []
+    for part in parts:
+        joined = f"{lines[-1]} | {part}" if lines else part
+        if lines and c.stringWidth(joined, font, size) <= width:
+            lines[-1] = joined
         else:
-            top_n = (n + 1) // 2
-            lines = [(top_n, by0 + 5.6 * MM), (n - top_n, by0 + 2.8 * MM)]
-        for cnt, yy in lines:
-            for d in range(cnt):
-                c.circle(right - d * 2.0 * MM, yy, 0.75 * MM, stroke=0, fill=1)
+            lines.append(part)
+    return lines
 
-    pad = 2 * MM
-    for idx in range(rows * 7):
-        r, col = divmod(idx, 7)
-        dnum = idx - first_wd + 1
-        cx = gx0 + col * colw + pad
-        cy = gtop - head_h - (r + 1) * rowh + pad
-        cw, ch = colw - 2 * pad, rowh - 2 * pad
-        if not 1 <= dnum <= ndays:  # outside the month: only a faint hint of the cell
-            c.saveState()
-            c.setFillColor(white)
-            c.setFillAlpha(0.18)
-            c.roundRect(cx, cy, cw, ch, 1 * MM, stroke=0, fill=1)
-            c.restoreState()
-            continue
-        c.setFillColor(hexc("#F1EFEC"))
-        c.roundRect(cx, cy, cw, ch, 1 * MM, stroke=0, fill=1)
-        d = date(year, month, dnum)
-        for (sm, sd), sname in SEASON_STARTS:  # first day of a season: its picture, very faint, as cell background
-            if (month, dnum) == (sm, sd):
-                c.saveState()
-                clip = c.beginPath()
-                clip.roundRect(cx, cy, cw, ch, 1 * MM)
-                c.clipPath(clip, stroke=0, fill=0)
-                draw_art(c, month, cx, cy, cw, ch, sname)  # draw_art resets the alpha, so veil it afterwards
-                c.setFillColor(hexc("#F1EFEC"))
-                c.setFillAlpha(0.6)
-                c.rect(cx, cy, cw, ch, stroke=0, fill=1)
-                c.restoreState()
-        items = ev.get(d, [])
-        is_hol = any(k == "holiday" for _, k in items)
-        c.setFillColor(hexc("#C0262B") if is_hol else hexc("#2B2B2B"))
-        c.setFont(f_bold if is_hol else f_reg, 20)
-        c.drawString(cx + 2.5 * MM, cy + ch - 8 * MM, str(dnum))
-        shown = sorted(items[:2], key=lambda it: it[1] != "kita")  # Kita zu at the bottom, holidays/observances above
-        has_kita = any(kind == "kita" for _, kind in shown)
-        for k, (text, kind) in enumerate(shown):
-            size = 6.5
-            if kind == "kita":  # closed-Kita icon in the lower left corner, "Kita zu" next to it
-                ky = cy + 2 * MM
-                bw = c.stringWidth("Kita zu", f_reg, 7.5) + 11 * MM
-                c.setFillColor(hexc(BUBBLE["kita"]))
-                c.roundRect(cx + 1.5 * MM, ky, bw, 5.6 * MM, 2.8 * MM, stroke=0, fill=1)
-                closed_kita_icon(c, cx + 3.2 * MM, ky + 0.7 * MM, 4.2 * MM)
-                c.setFillColor(hexc("#2B3550"))
-                c.setFont(f_reg, 7.5)
-                c.drawString(cx + 8.4 * MM, ky + 1.9 * MM, "Kita zu")
+
+def draw_page(c, year, month, ev, bg, accent, art_dir, f_reg, f_bold):
+    draw_frame(c, bg, art_dir)
+    photos = images_in(art_dir, month_dir(month), 8)
+    if photos:
+        draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get(f"{month:02d}"))  # 20 mm = the layout's own clearance
+
+    ink, grey, sunday = HexColor("#2B2119"), HexColor("#6E645A"), HexColor(accent)
+    c.setFillColor(ink)
+    spaced(c, PAGE_W / 2, CAL_H - 17 * MM, f"{MONTHS[month - 1]}  {year}", f_bold, 26, 6)
+
+    colw = 33 * MM
+    gx = (PAGE_W - 7 * colw - 20 * MM) / 2  # seven days plus the week numbers
+    rights = [gx + i * colw + 24 * MM for i in range(7)]
+    head_y = CAL_H - 29 * MM
+    c.setFont(f_reg, 9)
+    for i, wd in enumerate(WEEKDAYS):
+        c.setFillColor(sunday if i == 6 else grey)
+        c.drawRightString(rights[i], head_y, wd)
+
+    weeks = calendar.Calendar().monthdatescalendar(year, month)
+    notes = []
+    top, rowh = head_y - 10 * MM, 9 * MM
+    for r, week in enumerate(weeks):
+        y = top - r * rowh
+        for i, d in enumerate(week):
+            if d.month != month:
                 continue
-            tw = min(c.stringWidth(text, f_reg, size) + 4 * MM, cw - 3 * MM)
-            py = cy + 2 * MM + (6.6 * MM if has_kita else k * 4.8 * MM)
-            c.setFillColor(hexc(BUBBLE[kind]))
-            c.roundRect(cx + 1.5 * MM, py, tw, 4 * MM, 2 * MM, stroke=0, fill=1)
-            c.setFillColor(hexc("#2B3550"))
-            c.setFont(f_reg, size)
-            c.drawString(cx + 3.5 * MM, py + 1.2 * MM, text)
+            items = ev.get(d, [])
+            holiday = any(h for _, h in items)
+            c.setFillColor(sunday if i == 6 else HexColor("#000000") if holiday else ink)
+            c.setFont(f_bold if holiday else f_reg, 17)
+            c.drawRightString(rights[i], y, str(d.day))
+            notes += [f"{d.day} {name}" for name, _ in items]
+        c.setFillColor(grey)
+        c.setFont(f_reg, 10)
+        c.drawString(rights[6] + 14 * MM, y, f"KW {week[0].isocalendar()[1]}")
 
-
-def closed_kita_icon(c, x, y, s):
-    """House silhouette with a white cross over its body, size s, lower-left corner (x, y)."""
-    c.saveState()
-    c.setFillColor(hexc("#2B3550"))
-    p = c.beginPath()
-    p.moveTo(x, y + s * 0.5)
-    p.lineTo(x + s / 2, y + s)
-    p.lineTo(x + s, y + s * 0.5)
-    p.lineTo(x + s * 0.88, y + s * 0.5)
-    p.lineTo(x + s * 0.88, y)
-    p.lineTo(x + s * 0.12, y)
-    p.lineTo(x + s * 0.12, y + s * 0.5)
-    p.close()
-    c.drawPath(p, stroke=0, fill=1)
-    c.setStrokeColor(white)
-    c.setLineWidth(0.45 * MM)
-    c.setLineCap(1)
-    a, b = s * 0.3, s * 0.7
-    c.line(x + a, y + s * 0.12, x + b, y + s * 0.5)
-    c.line(x + a, y + s * 0.5, x + b, y + s * 0.12)
-    c.restoreState()
+    size = 8.5
+    lines = wrap(c, notes, f_reg, size, PAGE_W - 2 * gx)
+    while len(lines) > 3 and size > 5:
+        size -= 0.5
+        lines = wrap(c, notes, f_reg, size, PAGE_W - 2 * gx)
+    c.setFillColor(ink)
+    c.setFont(f_reg, size)
+    for k, line in enumerate(lines):
+        c.drawString(gx, 5 * MM + (len(lines) - 1 - k) * size * 1.25, line)
 
 
 def render_pdf(project, pages, img_root, preview=False):
-    """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see README).
+    """PDF bytes of the given pages: "cover" and/or "01".."12". Photos are read from img_root (see above).
 
     preview=True renders with small images and lower JPEG quality (several times faster, for the editor)."""
-    global IMG, BG_ROOT, PREVIEW, PHOTO_FRAME, PHOTO_LAYOUTS
+    global IMG, PREVIEW, PHOTO_FRAME, PHOTO_LAYOUTS, JPEG_QUALITY
     IMG = project.get("img") or {"images": {}}
-    BG_ROOT = os.path.join(img_root, "_bg")
-    set_scenes(project.get("scenes") or DEFAULT_SCENES)  # never keep the scenes of an earlier render
     year = int(project["year"])
-    set_print(project.get("print"))
+    set_print(project.get("print"), project.get("orientation"))
     PREVIEW = preview
-    PHOTO_FRAME = project.get("photo_frame", True)
+    PHOTO_FRAME = project.get("photo_frame", False)
     PHOTO_LAYOUTS = project.get("layouts") or {}
     if preview:
-        global JPEG_QUALITY
         JPEG_QUALITY = 70
-    set_colors(project.get("colors") or DEFAULT_COLORS)  # never keep the colours of an earlier render
+    accent = (project.get("colors") or DEFAULT_COLORS)["accent"]
     f_reg, f_bold = fonts()
-    ev = events_for(year, project["holidays"], project["closing_days"])
+    ev = events_for(year, project["holidays"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED))
-    c.setTitle(f"Kita-Kalender {year}")
+    c.setTitle(f"{project['name']} {year}")
 
-    def page(draw, *a):
+    for p in pages:
         c.setTrimBox((BLEED, BLEED, BLEED + PAGE_W, BLEED + PAGE_H))
         c.setBleedBox((0, 0, PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED))
         c.translate(BLEED, BLEED)  # drawing code works in trimmed-page coordinates
-        draw(c, *a)
-        c.showPage()
-
-    for p in pages:
+        bg = background_for(project, p)
         if p == "cover":
-            page(draw_cover, year, project["name"], img_root, f_reg, f_bold)
+            draw_cover(c, year, project["name"], bg, img_root, f_reg, f_bold)
         else:
-            page(draw_page, year, int(p), ev, img_root, f_reg, f_bold)
+            draw_page(c, year, int(p), ev, bg, accent, img_root, f_reg, f_bold)
+        c.showPage()
     c.save()
     return buf.getvalue()

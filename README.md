@@ -1,13 +1,22 @@
-# Kita Kalender Generator (cal-gen-web)
+# Family Calendar Generator (fam-cal-gen)
 
-Browser version of [cal-gen](../cal-gen): a Kita wall calendar (A3, Wire-O, print-ready PDF with bleed) that is edited
-completely in the browser. No server, no accounts. Photos and data never leave the device.
+A family wall calendar (DIN A3, portrait or landscape, Wire-O, print-ready PDF with bleed) that is edited completely
+in the browser. No server, no accounts. Photos and data never leave the device. The user interface is German.
 
-**Use it online:** <https://p2kkx.github.io/kita-cal-gen/> (desktop and smartphone)
+**Use it online:** <https://p2kkx.github.io/fam-cal-gen/> (desktop and smartphone)
+**Source code:** <https://github.com/p2kkx/fam-cal-gen>
 
-- Edit project name and year, holidays per German state (fetched from openholidaysapi.org, each one switchable),
-  Kita closing days, photos with crop (tray + up to eight slots per month + cover, photo editor on top of the page: move, scale, rotate, portrait, layers), season backgrounds and print settings.
-- Autosave in the browser (IndexedDB); download a ZIP backup (with or without photos) and load it again, completely or without the photos (last year's style).
+## Features
+
+- Cover titled "Unser Familienkalender" (editable) plus year, and twelve month pages.
+- Up to eight photos per month with crop, automatic arrangement and a photo editor on top of the page
+  (move, scale, rotate, portrait, layers), optionally with a white frame.
+- Backgrounds: your own picture, or one of ten patterns (twigs, dots, stripes, zigzag, triangles, honeycomb, waves,
+  fans, diamonds, terrazzo) with base colour, pattern colour, opacity and size. One background for the whole year,
+  or an own one per page.
+- Calendar with ISO week numbers. Public holidays per German state (from openholidaysapi.org) and your own days such as
+  birthdays are listed below the month; public holidays are printed bold.
+- Autosave in the browser (IndexedDB); ZIP backup with or without photos, restorable completely or without the photos.
 - The PDF is rendered by `render_core.py` (reportlab + Pillow) running in Pyodide inside a Web Worker.
 
 ## Run locally
@@ -28,17 +37,18 @@ Push to `main`; `.github/workflows/pages.yml` publishes the site to GitHub Pages
 | Path | Purpose |
 |------|---------|
 | `index.html`, `src/` | UI (ES modules), worker (`src/worker.js`), IndexedDB store, editors |
-| `render_core.py` | Calendar renderer, adapted from `render_cal.py`; `render_pdf(project, pages, img_root)` |
-| `default_scenes.json`, `defaults/` | Default season backgrounds, BW holidays, closing days |
-| `vendor/` | reportlab 4.3.1 and chardet wheels (not in Pyodide), installed with micropip |
+| `render_core.py` | Calendar and pattern renderer: `render_pdf(project, pages, img_root)` |
+| `defaults/` | Default name and holidays |
+| `assets/patterns/` | Pattern thumbnails, rendered with `draw_background` |
+| `vendor/` | reportlab 4.3.1 and chardet wheels (not in Pyodide), pdf.js |
 | `fonts/` | DejaVu Sans (Bitstream Vera license), embedded in the PDF |
-
-## Pyodide spike verdict
-
-Pyodide 0.29.3; ~4.9 s cold start, ~0.7 s for a first one-page PDF (headless Chromium).
 
 ## Tests
 
-`tests/run_all.sh` runs everything: Python (`unittest`, needs `pdftoppm`/`pdfinfo` from poppler), JS (`node --test`) and the
-browser tests (`node tests/browser.mjs <url>`, needs `chromium`; the pages in `tests/e2e/` write `PASS`/`FAIL` into `#out`).
-`tests/reference_2027.pdf` was made with the CLI from `tests/fixtures/img`; the scene tests compare against it pixel by pixel.
+`tests/run_all.sh` runs everything: Python (`unittest`, needs `pdftoppm`/`pdfinfo` from poppler), JS (`node --test`) and
+the browser tests (needs `chromium` and network).
+
+## Origin and license
+
+Forked from [kita-cal-gen](https://github.com/p2kkx/kita-cal-gen), a calendar generator for a day-care centre (MIT).
+This project is licensed under the [GPL-3.0](LICENSE). Bundled third-party files keep their own licenses.

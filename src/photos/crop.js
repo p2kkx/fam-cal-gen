@@ -6,7 +6,7 @@ import { photoAspect, layoutItem } from "./layout.js";
 
 const W = 340;
 
-/** target: object that holds the crop (default: the photo's record); simple: no disable button / note (season backgrounds). */
+/** target: object that holds the crop (default: the photo's record); simple: no disable button / note (backgrounds). */
 export async function mountCrop(box, { project, id, page, update, target, simple = false }) {
   const minDpi = project.print?.min_dpi ?? 150;
   const photo = target || project.photos[id];

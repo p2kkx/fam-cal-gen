@@ -2,32 +2,28 @@ import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
 
-const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-const BUBBLES = { kita: "Schließtag der Kita", holiday: "Gesetzlicher Feiertag", other: "Besonderer Tag" };
-
 export const projectSection = {
   id: "project", title: "Projekt",
   render(box, { project, update }) {
+    const landscape = project.orientation === "landscape";
     box.innerHTML = `
       <h2>Projekt</h2>
       <label>Name des Kalenders (Titelseite)<input id="project-name" type="text" value="${esc(project.name)}"></label>
       <label>Jahr<input id="project-year" type="number" min="2000" max="2100" value="${esc(project.year)}"></label>
       <p id="year-status" class="hint" role="status"></p>
-      <fieldset class="group"><legend>Farben</legend>
-        <p class="hint">Die Wochentagsfarben färben die Kopfzeilen der Spalten und die Buchstaben von „KALENDER“.</p>
-        ${DAYS.map((d, i) => `<label class="row"><span>${d}</span><input type="color" data-day="${i}"></label>`).join("")}
-        <p class="hint">Blasen im Kalender:</p>
-        ${Object.entries(BUBBLES).map(([k, label]) => `<label class="row"><span>${label}</span><input type="color" data-bubble="${k}"></label>`).join("")}
-        <p class="actions"><button id="reset-colors">Farben zurücksetzen</button></p>
-      </fieldset>`;
-    const colors = () => project.colors || DEFAULT_COLORS;
-    const setColor = fn => update(p => { p.colors = structuredClone(p.colors || DEFAULT_COLORS); fn(p.colors); });
-    const fill = () => {
-      box.querySelectorAll("[data-day]").forEach(inp => { inp.value = colors().weekdays[inp.dataset.day].toLowerCase(); inp.oninput = () => setColor(c => { c.weekdays[inp.dataset.day] = inp.value; }); });
-      box.querySelectorAll("[data-bubble]").forEach(inp => { inp.value = colors().bubbles[inp.dataset.bubble].toLowerCase(); inp.oninput = () => setColor(c => { c.bubbles[inp.dataset.bubble] = inp.value; }); });
+      <label>Seitenformat (DIN A3)<select id="project-format">
+        <option value="portrait" ${landscape ? "" : "selected"}>Hochformat</option>
+        <option value="landscape" ${landscape ? "selected" : ""}>Querformat</option></select></label>
+      <label class="row"><span>Farbe der Sonntage</span><input type="color" id="accent" value="${esc((project.colors || DEFAULT_COLORS).accent.toLowerCase())}"></label>`;
+    box.querySelector("#accent").oninput = e => update(p => { p.colors = { accent: e.target.value }; });
+    const format = box.querySelector("#project-format");
+    format.onchange = () => {
+      if (project.layouts && Object.keys(project.layouts).length && !confirm("Eigene Fotoanordnungen passen nicht zum anderen Format und werden zurückgesetzt. Fortfahren?")) {
+        format.value = project.orientation || "portrait";
+        return;
+      }
+      update(p => { p.orientation = format.value; delete p.layouts; });
     };
-    fill();
-    box.querySelector("#reset-colors").onclick = () => { setColor(c => { Object.assign(c, structuredClone(DEFAULT_COLORS)); }); fill(); };
     const name = box.querySelector("#project-name"), year = box.querySelector("#project-year"), status = box.querySelector("#year-status");
     name.oninput = () => update(p => { p.name = name.value; });
     let timer;

@@ -6,7 +6,8 @@ import { ruleDate, parseRule } from "../src/rules.js";
 import { replacePublicHolidays } from "../src/holidays_api.js";
 import { esc } from "../src/dom.js";
 
-const base = () => ({ name: "K", year: 2027, holidays: [], closing_days: [], scenes: { seasons: {}, cover_bg: "#ffffff", cover_uses_scenes: true }, slots: {}, photos: {} });
+const bg = () => ({ pattern: "twigs", base: "#ffffff", color: "#000000", opacity: 0.5, scale: 1 });
+const base = () => ({ name: "K", year: 2027, holidays: [], background: bg(), slots: {}, photos: {} });
 
 test("a disabled cover photo is neither written nor listed", () => {
   const p = { slots: { cover: ["a"], "03": ["b", null, null, null] }, photos: { a: { crop: { disabled: true } }, b: {} } };
@@ -17,10 +18,12 @@ test("a disabled cover photo is neither written nor listed", () => {
 test("validateProject rejects markup in dates, bad colours and wrong types", () => {
   assert.doesNotThrow(() => validateProject(base()));
   const bad = fn => { const p = base(); fn(p); assert.throws(() => validateProject(p), /Sicherungsdatei/); };
-  bad(p => { p.closing_days = [{ name: "x", from: '"><img src=x onerror=alert(1)>', to: "2027-01-02" }]; });
-  bad(p => { p.closing_days = [{ name: "x", date: "2027-13-01" }]; });
-  bad(p => { p.scenes.cover_bg = "red\"><b>"; });
-  bad(p => { p.scenes.seasons = { winter: { sky: "#123456", clouds: "<b>" } }; });
+  bad(p => { delete p.background; });
+  bad(p => { p.background.base = "red\"><b>"; });
+  bad(p => { p.background.pattern = "<b>"; });
+  bad(p => { p.background.opacity = 7; });
+  bad(p => { p.month_backgrounds = { "13": bg() }; });
+  bad(p => { p.orientation = "diagonal"; });
   bad(p => { p.holidays = [{ name: 5 }]; });
   bad(p => { p.print = { bleed_mm: "<b>" }; });
 });
@@ -49,27 +52,21 @@ test("replacePublicHolidays keeps custom entries and off choices, demotes Easter
 
 test("esc escapes markup characters", () => assert.equal(esc('<a href="x">&'), "&lt;a href=&quot;x&quot;&gt;&amp;"));
 
-test("backgroundPlacements lists the uploaded season backgrounds", () => {
-  const p = { scenes: { seasons: { summer: { image: "bg_summer" }, winter: {}, spring: { image: "bg_spring" } } } };
-  assert.deepEqual(backgroundPlacements(p), [{ id: "bg_summer", path: "_bg/summer.jpg" }, { id: "bg_spring", path: "_bg/spring.jpg" }]);
+test("backgroundPlacements lists the uploaded backgrounds of the rendered pages once", () => {
+  const p = { background: { image: "bg_all" }, month_backgrounds: { "02": { image: "bg_02" }, "03": {} } };
+  assert.deepEqual(backgroundPlacements(p, ["01", "02", "03", "04"]), [{ id: "bg_all", path: "_bg/all.jpg" }, { id: "bg_02", path: "_bg/02.jpg" }]);
 });
 
-test("validateProject accepts a season background id and rejects anything else", () => {
-  const p = base(); p.scenes.seasons = { summer: { image: "bg_summer" } };
+test("validateProject accepts background ids and crops and rejects anything else", () => {
+  const p = base(); p.background = { ...bg(), image: "bg_all", crop: { rotate: 90, zoom: 2, offset_x: -1, offset_y: 0.5 } }; p.month_backgrounds = { cover: { ...bg(), image: "bg_cover" } };
   assert.doesNotThrow(() => validateProject(p));
-  for (const bad of ["../x", "bg_autumn<b>", "photo1", 5]) { const q = base(); q.scenes.seasons = { summer: { image: bad } }; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+  for (const bad of ["../x", "bg_13", "bg_all<b>", "photo1", 5]) { const q = base(); q.background.image = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+  for (const bad of [{ zoom: "<b>" }, { evil: 1 }, "x", { zoom: 99999 }]) { const q = base(); q.background.crop = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
 
-test("validateProject accepts a background crop and rejects bad ones", () => {
-  const p = base(); p.scenes.seasons = { summer: { image: "bg_summer", crop: { rotate: 90, zoom: 2, offset_x: -1, offset_y: 0.5 } } };
-  assert.doesNotThrow(() => validateProject(p));
-  for (const bad of [{ zoom: "<b>" }, { evil: 1 }, "x", { zoom: 99999 }]) { const q = base(); q.scenes.seasons = { summer: { crop: bad } }; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
-});
-
-test("validateProject accepts colours and rejects bad ones", () => {
-  const ok = { weekdays: ["#EE8A1E", "#F7D21E", "#7FB36B", "#3B7FC4", "#D1353A", "#8E8E8E", "#8E8E8E"], bubbles: { kita: "#D3D9E3", holiday: "#F5A98A", other: "#B3D0F0" } };
-  const p = base(); p.colors = ok; assert.doesNotThrow(() => validateProject(p));
-  for (const bad of [{ ...ok, weekdays: ok.weekdays.slice(1) }, { ...ok, bubbles: { ...ok.bubbles, kita: "red" } }, { ...ok, bubbles: { ...ok.bubbles, evil: "#000000" } }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
+test("validateProject accepts the Sunday colour and rejects bad ones", () => {
+  const p = base(); p.colors = { accent: "#C0703A" }; assert.doesNotThrow(() => validateProject(p));
+  for (const bad of [{ accent: "red" }, "x"]) { const q = base(); q.colors = bad; assert.throws(() => validateProject(q), /Sicherungsdatei/); }
 });
 
 test("up to 8 slots per month are mapped to files 1_..8_", () => {
@@ -85,13 +82,14 @@ test("validateProject: 8 slots and photo_frame are fine, 9 slots or a non-boolea
   const bad = base(); bad.photo_frame = "yes"; assert.throws(() => validateProject(bad), /Sicherungsdatei/);
 });
 
-test("photoWidthMm follows the number of photos and the frame switch", async () => {
+test("photoWidthMm follows the number of photos, the frame switch and the format", async () => {
   const { photoWidthMm } = await import("../src/photos/sync.js");
-  const mk = (n, frame) => ({ photo_frame: frame, slots: { "03": Array.from({ length: n }, (_, i) => `p${i}`) }, photos: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, {}])) });
-  assert.equal(photoWidthMm(mk(4, true), "03"), 105);
-  assert.equal(photoWidthMm(mk(8, true), "03"), 58.1);
-  assert.equal(photoWidthMm(mk(8, false), "03"), 63.8);
-  assert.equal(photoWidthMm(mk(1, true), "cover"), 303);
+  const mk = (n, extra = {}) => ({ slots: { "03": Array.from({ length: n }, (_, i) => `p${i}`) }, photos: Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, {}])), ...extra });
+  assert.equal(photoWidthMm(mk(1), "03"), 273);
+  assert.ok(photoWidthMm(mk(8), "03") < photoWidthMm(mk(4), "03"));
+  assert.ok(photoWidthMm(mk(4, { photo_frame: true }), "03") < photoWidthMm(mk(4), "03"));
+  assert.equal(photoWidthMm(mk(1), "cover"), 303);
+  assert.equal(photoWidthMm(mk(1, { orientation: "landscape" }), "cover"), 426);
 });
 
 test("validateProject: hand-placed layouts", () => {
