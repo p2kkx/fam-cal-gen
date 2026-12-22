@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>mobile</title><pre id="out">running</pre>
+<iframe id="app" style="width:390px;height:800px;border:0" src="../../index.html?nofetch"></iframe>
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, what, ms = 60000) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch {} await sleep(200); } throw new Error("timeout: " + what); };
+const frame = document.getElementById("app"), doc = () => frame.contentDocument, win = () => frame.contentWindow;
+(async () => {
+  await until(() => doc().getElementById("status")?.textContent === "Bereit", "ready", 120000);
+  const el = id => doc().getElementById(id), top = id => el(id).getBoundingClientRect().top;
+  const tabs = [...doc().querySelectorAll("#nav button")];
+  if (new Set(tabs.map(b => b.offsetTop)).size !== 1) throw new Error("tabs must be one row");
+  if (!(top("nav") < top("panel") && top("panel") < top("pager") && top("pager") < top("view"))) throw new Error("order: tabs, panel, pager, preview");
+  for (const b of tabs) {
+    b.click(); await sleep(300);
+    if (doc().documentElement.scrollWidth > 390) throw new Error("page scrolls sideways on tab " + b.textContent);
+  }
+  const tab = tabs.find(b => b.textContent === "Projekt"), shown = () => win().getComputedStyle(el("panel")).display !== "none";
+  tab.click(); if (!shown()) throw new Error("another tab opens the panel");
+  tab.click(); if (shown()) throw new Error("tapping the open tab folds it away");
+  tab.click(); if (!shown()) throw new Error("tapping again unfolds it");
+  document.getElementById("out").textContent = "PASS mobile";
+})().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
+</script>

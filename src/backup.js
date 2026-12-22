@@ -26,14 +26,18 @@ export async function exportZip(project, includePhotos) {
   return zipFiles(files);
 }
 
-/** Replace the stored project by the one in the ZIP. Throws (and changes nothing) when the file is not valid. */
-export async function importZip(file) {
+/**
+ * Replace the stored project by the one in the ZIP. Throws (and changes nothing) when the file is not valid.
+ * `styleOnly`: take over everything but the photos, for next year's calendar.
+ */
+export async function importZip(file, { styleOnly = false } = {}) {
   let files;
   try { files = await unzipBlob(file); } catch { throw new Error("Die Datei ist kein ZIP-Archiv."); }
   const entry = files.find(f => f.path === "project.json");
   if (!entry) throw new Error("Das ist keine gültige Sicherungsdatei dieses Programms (project.json fehlt).");
   const project = JSON.parse(new TextDecoder().decode(entry.bytes));
   validateProject(project);
+  if (styleOnly) Object.assign(project, { photos: {}, slots: {}, year: Math.max(project.year, new Date().getFullYear() + 1) });
   const bgIds = new Set(Object.values(project.scenes.seasons).map(s => s.image).filter(Boolean));
   const photos = new Map(files.filter(f => f.path.startsWith("photos/")).map(f => [f.path.slice(7, -4), f.bytes]));
   for (const s of Object.values(project.scenes.seasons)) if (s.image && !photos.has(s.image)) delete s.image;  // exported without photos
@@ -47,6 +51,30 @@ export async function importZip(file) {
 
 export const wipe = clearAll;
 
+export const loadSection = {
+  id: "load", title: "Laden",
+  render(box) {
+    box.innerHTML = `<h2>Vorhandenen Kalender laden</h2>
+      <p class="hint">Öffnet eine Sicherungsdatei (ZIP), die du unter „Speichern“ heruntergeladen hast.</p>
+      <p><button id="import-btn" class="primary">Sicherungsdatei öffnen …</button></p>
+      <p><button id="import-style-btn">Ohne Fotos öffnen (nur Stil) …</button></p>
+      <p class="hint">Übernimmt Name, Farben, Hintergründe, Termine und Einstellungen, zum Beispiel vom letzten Jahr, aber keine Fotos. Ein vergangenes Jahr wird auf das nächste gesetzt.</p>
+      <input id="import-file" type="file" accept=".zip,application/zip" hidden>
+      <p id="load-status" class="hint" role="status"></p>`;
+    const input = box.querySelector("#import-file");
+    let styleOnly = false;
+    const pick = style => { styleOnly = style; input.value = ""; input.click(); };  // reset: the same file can be chosen again
+    box.querySelector("#import-btn").onclick = () => pick(false);
+    box.querySelector("#import-style-btn").onclick = () => pick(true);
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (!confirm(styleOnly ? "Das aktuelle Projekt wird durch den Stil der Sicherung ersetzt, deine jetzigen Fotos werden gelöscht. Fortfahren?" : "Das aktuelle Projekt wird durch die Sicherung ersetzt. Fortfahren?")) return;
+      try { await importZip(file, { styleOnly }); location.reload(); } catch (err) { box.querySelector("#load-status").textContent = "⚠ " + err.message; }
+    };
+  },
+};
+
 export const backupSection = {
   id: "backup", title: "Speichern",
   render(box, { project }) {
@@ -57,8 +85,6 @@ export const backupSection = {
       <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst, den Rechner wechselst oder der Browser lange nicht benutzt wurde, ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
       <p><button id="export-photos" class="primary">Sicherung mit Fotos herunterladen</button></p>
       <p><button id="export-plain">Sicherung ohne Fotos herunterladen</button></p>
-      <h3>Wiederherstellen</h3>
-      <p><button id="import-btn">Sicherungsdatei öffnen …</button><input id="import-file" type="file" accept=".zip,application/zip" hidden></p>
       <p id="backup-status" class="hint"></p>`;
     box.querySelector("#download").onclick = e => downloadPdf(e.target);
     const status = box.querySelector("#backup-status");
@@ -72,12 +98,5 @@ export const backupSection = {
     };
     box.querySelector("#export-photos").onclick = () => download(true);
     box.querySelector("#export-plain").onclick = () => download(false);
-    box.querySelector("#import-btn").onclick = () => box.querySelector("#import-file").click();
-    box.querySelector("#import-file").onchange = async e => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (!confirm("Das aktuelle Projekt wird durch die Sicherung ersetzt. Fortfahren?")) return;
-      try { await importZip(file); location.reload(); } catch (err) { status.textContent = "⚠ " + err.message; }
-    };
   },
 };

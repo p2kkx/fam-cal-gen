@@ -8,7 +8,7 @@ python3 -m http.server 8765 >/dev/null 2>&1 &
 SERVER=$!
 trap 'kill $SERVER' EXIT
 sleep 1
-for t in smoke editors photos info backgrounds backup fixes preview layout; do
+for t in smoke editors photos info backgrounds backup fixes preview layout mobile; do
   echo "== $t"
   node tests/browser.mjs "http://localhost:8765/tests/e2e/$t.html" 240
 done

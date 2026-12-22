@@ -19,7 +19,7 @@ So stellst du die Sicherung wieder her
 --------------------------------------
 1. Öffne den Kita Kalender Generator im Browser:
    ${url || "(Die Adresse folgt – sie wird hier eingetragen, sobald die Seite öffentlich ist.)"}
-2. Wähle den Bereich „Speichern“ und dann „Sicherungsdatei öffnen …“.
+2. Wähle den Bereich „Laden“ und dann „Sicherungsdatei öffnen …“.
 3. Wähle diese ZIP-Datei. Das aktuelle Projekt im Browser wird dabei ersetzt.
 
 Alle Daten bleiben auf deinem Gerät: Die Seite verarbeitet alles im Browser, Fotos und Texte werden nie übertragen.

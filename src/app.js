@@ -6,7 +6,7 @@ import { closingSection } from "./editors/closing.js";
 import { photosSection, addPhotos, redraws } from "./photos/tray.js";
 import { backgroundSection } from "./editors/backgrounds.js";
 import { printSection } from "./editors/print.js";
-import { backupSection, exportZip, importZip, wipe } from "./backup.js";
+import { loadSection, backupSection, exportZip, importZip, wipe } from "./backup.js";
 import { unzipBlob } from "./render.js";
 import { renderOverlay, initLayoutTools } from "./photos/layout_editor.js";
 import { showPdf, watchResize } from "./viewer.js";
@@ -140,13 +140,14 @@ async function main() {
   initLayoutTools();
   flushOnLeave();
   onSaveError.handler = e => { $("status").textContent = "⚠ Automatisches Speichern fehlgeschlagen: " + e.message; };
-  $("info").onclick = () => showInfo(state.project, () => showSection("print"));
+  $("info").onclick = () => showInfo(state.project);
   onStatus.handler = ({ text }) => {
     if (!text) return;  // the worker's plain "ready" message
     $("status").textContent = text;
     setLoading(true, text, /fehlgeschlagen|konnte nicht/i.test(text));  // a failed start keeps the message and stops the spinner
   };
   state.project = await loadProject();
+  registerSection(loadSection);
   registerSection(projectSection);
   registerSection(holidaySection);
   registerSection(closingSection);
@@ -169,10 +170,17 @@ async function main() {
   for (const s of state.sections) {
     const b = Object.assign(document.createElement("button"), { textContent: s.title });
     b.dataset.id = s.id;
-    b.onclick = () => showSection(s.id);
+    b.onclick = () => {  // tapping the open tab again folds it away (only the phone layout hides the panel)
+      const collapsed = state.section === s.id && !document.body.classList.contains("collapsed");
+      if (state.section !== s.id) showSection(s.id);
+      document.body.classList.toggle("collapsed", collapsed);
+      nav.querySelectorAll("button").forEach(x => x.removeAttribute("aria-expanded"));
+      b.setAttribute("aria-expanded", String(!collapsed));
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
     nav.append(b);
   }
-  showSection(state.sections[0].id);
+  showSection(projectSection.id);
   refreshLabels();
   requestPreview(true);
 }

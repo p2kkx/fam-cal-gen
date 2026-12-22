@@ -32,6 +32,17 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   win().confirm = () => true;
   doc().getElementById("reset-scenes").click();
   await until(() => sc().seasons.summer.sky === "#9FD8F7" && sc().cover_uses_scenes === true, "reset to defaults");
+  // reset only the chosen season
+  win().calGen.update(p => { p.scenes.seasons.summer.sky = "#111111"; p.scenes.seasons.winter.sky = "#222222"; });
+  let asked = "";
+  win().confirm = m => { asked = m; return false; };
+  doc().getElementById("reset-season").click();
+  await sleep(500);
+  if (!asked.includes("Sommer") || sc().seasons.summer.sky !== "#111111") throw new Error("must ask and keep on cancel");
+  win().confirm = () => true;
+  doc().getElementById("reset-season").click();
+  await until(() => sc().seasons.summer.sky === "#9FD8F7", "season reset");
+  if (sc().seasons.winter.sky !== "#222222") throw new Error("other season must stay");
   // uploaded background replaces the generator
   const img = await new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: 600, height: 400 }); const x = c.getContext("2d"); x.fillStyle = "#ff00ff"; x.fillRect(0, 0, 600, 400); c.toBlob(b => r(new File([b], "bg.png", { type: "image/png" }))); });
   doc().querySelector(".seasons [data-season=summer]").click();

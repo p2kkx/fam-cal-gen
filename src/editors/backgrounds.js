@@ -23,7 +23,7 @@ export const backgroundSection = {
         ${row("Hintergrundfarbe", `<input type="color" id="cover-bg" value="${esc(scenes.cover_bg)}">`)}
         <label class="row check"><span>Ohne Titelbild die vier Jahreszeiten zeigen</span><input type="checkbox" id="cover-scenes" ${scenes.cover_uses_scenes ? "checked" : ""}></label>
       </fieldset>
-      <p class="actions"><button id="reset-scenes">Alle Hintergründe zurücksetzen</button></p>`;
+      <p class="actions"><button id="reset-season">Diesen Hintergrund zurücksetzen</button> <button id="reset-scenes">Alle Hintergründe zurücksetzen</button></p>`;
     const fields = box.querySelector("#season-fields");
 
     const set = (key, value) => update(p => { p.scenes.seasons[name][key] = value; });
@@ -108,9 +108,18 @@ export const backgroundSection = {
     });
     box.querySelector("#cover-bg").oninput = e => update(p => { p.scenes.cover_bg = e.target.value; });
     box.querySelector("#cover-scenes").onchange = e => update(p => { p.scenes.cover_uses_scenes = e.target.checked; });
+    const defaults = async () => (await fetch(new URL("../../default_scenes.json", import.meta.url))).json();
+    box.querySelector("#reset-season").onclick = async () => {
+      const season = name;  // another tab may be chosen while we wait
+      if (!confirm(`Den Hintergrund „${SEASON_NAMES[season]}“ auf die Standardwerte zurücksetzen?`)) return;
+      const d = await defaults();
+      await deletePhoto(`bg_${season}`);
+      update(p => { p.scenes.seasons[season] = d.seasons[season]; });
+      draw();
+    };
     box.querySelector("#reset-scenes").onclick = async () => {
       if (!confirm("Alle Hintergründe auf die Standardwerte zurücksetzen?")) return;
-      const d = await (await fetch(new URL("../../default_scenes.json", import.meta.url))).json();
+      const d = await defaults();
       for (const n of Object.keys(SEASON_NAMES)) await deletePhoto(`bg_${n}`);  // uploaded backgrounds go too
       update(p => { p.scenes = d; });
       this.render(box, { project, update });
