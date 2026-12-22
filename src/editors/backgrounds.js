@@ -15,7 +15,11 @@ const slider = (k, min, max, value) => `<span class="slider"><input type="range"
 export const backgroundSection = {
   id: "backgrounds", title: "Gestaltung", perPage: true,
   render(box, { project, update }) {
-    const page = state.page, own = project.month_backgrounds?.[page];
+    const page = state.page;
+    // a page starts as a copy; an uploaded picture is shared until the page gets its own (the common one cannot change meanwhile)
+    const makeOwn = () => update(p => { (p.month_backgrounds ||= {})[page] = structuredClone(p.background); });
+    if (Object.keys(project.month_backgrounds || {}).length && !project.month_backgrounds[page]) makeOwn();  // per-month mode holds for every page
+    const own = project.month_backgrounds?.[page];
     const bg = own || project.background, key = own ? page : "all";
     const label = document.querySelector(`#page option[value="${page}"]`).textContent.replace(/ \(\d+\)$/, "");
     const redraw = () => this.render(box, { project, update });
@@ -23,7 +27,7 @@ export const backgroundSection = {
     // a picture is only deleted when it belongs to the background being edited
     const dropImage = async () => { if (bg.image === `bg_${key}`) await deletePhoto(bg.image); };
 
-    box.innerHTML = `<h2>Gestaltung ${hint("„Alle Seiten“ gilt für jede Seite ohne eigenen Hintergrund. Für einen einzelnen Monat oben die Seite wählen und auf „Nur …“ klicken; „Alle Seiten“ verwirft diesen eigenen Hintergrund wieder.")}</h2>
+    box.innerHTML = `<h2>Gestaltung ${hint("Mit „Nur …“ gestaltest du jede Seite einzeln, auch wenn du oben weiterblätterst. „Alle Seiten“ übernimmt die Gestaltung der gezeigten Seite für das ganze Jahr.")}</h2>
       <div id="bg-scope" role="group" aria-label="Gilt für">
         <button id="bg-all" class="${own ? "" : "active"}" aria-pressed="${!own}">Alle Seiten</button>
         <button id="bg-own" class="${own ? "active" : ""}" aria-pressed="${!!own}">Nur ${esc(label)}</button>
@@ -48,17 +52,15 @@ export const backgroundSection = {
       </fieldset>
       ${own ? "" : `<p class="actions"><button id="bg-reset">Standard wiederherstellen</button></p>`}`;
 
-    box.querySelector("#bg-own").onclick = async () => {
-      if (own) return;
-      const copy = { ...project.background, crop: { ...project.background.crop } };
-      if (copy.image) { await putPhoto(`bg_${page}`, await getPhoto(copy.image)); copy.image = `bg_${page}`; }
-      update(p => { (p.month_backgrounds ||= {})[page] = copy; });
-      redraw();
-    };
+    box.querySelector("#bg-own").onclick = () => { if (!own) { makeOwn(); redraw(); } };
     box.querySelector("#bg-all").onclick = async () => {
-      if (!own || !confirm(`Den eigenen Hintergrund für „${label}“ verwerfen?`)) return;
-      await dropImage();
-      update(p => { delete p.month_backgrounds[page]; });
+      if (!own || !confirm(`Die Gestaltung von „${label}“ gilt dann für alle Seiten. Die Einstellungen der restlichen Monate gehen verloren. Fortfahren?`)) return;
+      const old = new Set([project.background, ...Object.values(project.month_backgrounds)].map(b => b.image).filter(Boolean));
+      const next = structuredClone(own);
+      if (next.image && next.image !== "bg_all") { await putPhoto("bg_all", await getPhoto(next.image)); next.image = "bg_all"; }
+      update(p => { p.background = next; p.month_backgrounds = {}; });
+      old.delete(next.image);
+      for (const id of old) await deletePhoto(id);
       redraw();
     };
     box.querySelectorAll("[data-k]").forEach(el => {

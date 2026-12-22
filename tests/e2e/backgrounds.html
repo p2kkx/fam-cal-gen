@@ -26,6 +26,11 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   await until(() => doc().querySelector("[data-pattern=waves]"), "redrawn");
   doc().querySelector("[data-pattern=waves]").click();
   await until(() => project().month_backgrounds["03"].pattern === "waves" && project().background.pattern === "dots", "only March changed");
+  // the next page is in the per-month mode too
+  const go = v => { doc().getElementById("page").value = v; fire(doc().getElementById("page"), "change"); };
+  go("04");
+  await until(() => doc().querySelector("#bg-own.active")?.textContent === "Nur April" && project().month_backgrounds["04"].pattern === "dots", "April has its own background");
+  go("03");
   // uploaded picture
   const img = await new Promise(r => { const c = Object.assign(document.createElement("canvas"), { width: 600, height: 400 }); const x = c.getContext("2d"); x.fillStyle = "#ff00ff"; x.fillRect(0, 0, 600, 400); c.toBlob(b => r(new File([b], "bg.png", { type: "image/png" }))); });
   const before = doc().getElementById("view").dataset.n;
@@ -49,17 +54,26 @@ const fire = (el, type = "input") => el.dispatchEvent(new Event(type, { bubbles:
   // with a picture for the whole year a month can still get a pattern of its own
   win().confirm = () => true;
   doc().getElementById("bg-all").click();
-  await until(() => !project().month_backgrounds["03"] && doc().getElementById("bg-file"), "back to the year");
+  await until(() => !Object.keys(project().month_backgrounds).length && project().background.pattern === "waves" && doc().getElementById("bg-file"), "March's look for all pages");
   const dt2 = new (win().DataTransfer)(); dt2.items.add(img);
   const up = doc().getElementById("bg-file"); up.files = dt2.files; fire(up, "change");
   await until(() => project().background.image === "bg_all" && doc().getElementById("crop-canvas"), "picture for all pages");
   doc().getElementById("bg-own").click();
-  await until(() => project().month_backgrounds["03"]?.image === "bg_03" && doc().querySelector("#bg-own.active"), "March starts as a copy");
+  await until(() => project().month_backgrounds["03"]?.image === "bg_all" && doc().querySelector("#bg-own.active"), "March starts as a copy");
   doc().querySelector("[data-pattern=fans]").click();
   await until(() => project().month_backgrounds["03"].pattern === "fans" && !project().month_backgrounds["03"].image && project().background.image === "bg_all", "pattern for March, picture stays for the rest");
   await until(() => doc().querySelector("[data-pattern=fans].active"), "redrawn");
+  let asked = "";
+  win().confirm = m => { asked = m; return false; };
+  doc().getElementById("bg-all").click(); await sleep(300);
+  if (!/restlichen Monate gehen verloren/.test(asked) || !project().month_backgrounds["03"]) throw new Error("must warn and keep everything on cancel");
+  // an own picture of a month becomes the common one
+  const dt3 = new (win().DataTransfer)(); dt3.items.add(img);
+  doc().getElementById("bg-file").files = dt3.files; fire(doc().getElementById("bg-file"), "change");
+  await until(() => project().month_backgrounds["03"].image === "bg_03" && doc().getElementById("crop-canvas"), "March has its own picture");
+  win().confirm = () => true;
   doc().getElementById("bg-all").click();
-  await until(() => !project().month_backgrounds["03"], "back to the background of the year");
+  await until(() => project().background.image === "bg_all" && !Object.keys(project().month_backgrounds).length && doc().querySelector("#bg-all.active") && doc().getElementById("crop-canvas"), "March's picture for all pages");
   document.getElementById("out").textContent = "PASS backgrounds";
 })().catch(e => { document.getElementById("out").textContent = "FAIL " + e.message; });
 </script>
