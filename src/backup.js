@@ -54,7 +54,7 @@ export const backupSection = {
       <p><button id="download" class="primary">PDF herunterladen</button></p>
       <p class="hint">Erzeugt den ganzen Kalender (Titelseite und 12 Monate) in voller Qualität. Das kann einen Moment dauern.</p>
       <h2>Projekt sichern</h2>
-      <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst, den Rechner wechselst oder der Browser lange nicht benutzt wurde (Safari löscht dann Webseiten-Daten), ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
+      <p class="hint"><b>Wichtig:</b> Alles liegt nur in diesem Browser. Wenn du Browserdaten löschst, den Rechner wechselst oder der Browser lange nicht benutzt wurde, ist es weg. Lade deshalb regelmäßig eine Sicherung herunter.</p>
       <p><button id="export-photos" class="primary">Sicherung mit Fotos herunterladen</button></p>
       <p><button id="export-plain">Sicherung ohne Fotos herunterladen</button></p>
       <h3>Wiederherstellen</h3>
