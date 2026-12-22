@@ -16,6 +16,7 @@ const ready = async () => { await sleep(500); await until(() => doc().getElement
   win().calGen.update(p => { p.name = "Backup Kita"; p.slots["03"] = [a, b, null, null]; });
   await sleep(800);
   [...doc().querySelectorAll("#nav button")].find(b => b.textContent === "Speichern").click();
+  if (doc().getElementById("import-btn")?.tagName !== "BUTTON") throw new Error("restore must be a button");
   if (!doc().getElementById("download")) throw new Error("PDF download button missing in the Speichern section");
   const withPhotos = await win().calGen.backup.exportZip(true);
   const without = await win().calGen.backup.exportZip(false);

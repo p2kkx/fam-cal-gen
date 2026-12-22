@@ -58,7 +58,7 @@ export const backupSection = {
       <p><button id="export-photos" class="primary">Sicherung mit Fotos herunterladen</button></p>
       <p><button id="export-plain">Sicherung ohne Fotos herunterladen</button></p>
       <h3>Wiederherstellen</h3>
-      <p><label class="link">Sicherungsdatei öffnen …<input id="import-file" type="file" accept=".zip,application/zip" hidden></label></p>
+      <p><button id="import-btn">Sicherungsdatei öffnen …</button><input id="import-file" type="file" accept=".zip,application/zip" hidden></p>
       <p id="backup-status" class="hint"></p>`;
     box.querySelector("#download").onclick = e => downloadPdf(e.target);
     const status = box.querySelector("#backup-status");
@@ -72,6 +72,7 @@ export const backupSection = {
     };
     box.querySelector("#export-photos").onclick = () => download(true);
     box.querySelector("#export-plain").onclick = () => download(false);
+    box.querySelector("#import-btn").onclick = () => box.querySelector("#import-file").click();
     box.querySelector("#import-file").onchange = async e => {
       const file = e.target.files[0];
       if (!file) return;
