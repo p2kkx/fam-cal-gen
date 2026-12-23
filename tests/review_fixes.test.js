@@ -65,6 +65,7 @@ test("validateProject rejects markup in dates, bad colours and wrong types", () 
   bad(p => { p.background.opacity = 7; });
   bad(p => { p.month_backgrounds = { "13": bg() }; });
   bad(p => { p.orientation = "diagonal"; });
+  bad(p => { p.font_sizes = { title: 200 }; });
   bad(p => { p.cal_height = 40; });
   bad(p => { p.cal_height = "80"; });
   bad(p => { p.holidays = [{ name: 5 }]; });

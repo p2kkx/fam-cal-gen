@@ -54,6 +54,7 @@ export function validateProject(p) {
     check(isObj(p.month_backgrounds));
     for (const [page, bg] of Object.entries(p.month_backgrounds)) { check(PAGE.test(page)); background(bg); }
   }
+  if (p.font_sizes !== undefined) check(isObj(p.font_sizes) && Object.entries(p.font_sizes).every(([k, v]) => ["title", "text"].includes(k) && int(v, 70, 130)));
   if (p.fonts !== undefined) check(isObj(p.fonts) && Object.entries(p.fonts).every(([k, v]) => ["title", "text"].includes(k) && FONT_KEYS.includes(v)));
   if (p.orientation !== undefined) check(p.orientation === "portrait" || p.orientation === "landscape");
   if (p.cal_height !== undefined) check(int(p.cal_height, 65, 105));

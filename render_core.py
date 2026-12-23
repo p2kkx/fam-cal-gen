@@ -487,18 +487,18 @@ def spaced(c, x, y, text, font, size, space):
     c.drawString(x - w / 2, y, text, charSpace=space)
 
 
-def draw_cover(c, year, name, bg, art_dir, title_font, f_reg):
+def draw_cover(c, year, name, bg, art_dir, title_font, f_reg, title_scale=1):
     draw_frame(c, bg, art_dir)
     photos = images_in(art_dir, "cover", 12)
     if photos:  # same arrangement as a month page
         draw_photos(c, photos, 0, CAL_H, PAGE_W, ART_H - (BINDING - 20 * MM), PHOTO_FRAME, PHOTO_LAYOUTS.get("cover"), HexColor(bg.get("frame_color", "#FFFFFF")))
     c.setFillColor(HexColor("#2B2119"))
     font, factor, spacing, case = title_style(title_font)
-    title, size = name if spacing == 0 else case(name), 36 * factor
+    title, size = name if spacing == 0 else case(name), 36 * factor * title_scale
     while size > 14 and c.stringWidth(title, font, size) + 4 * spacing * (len(title) - 1) > PAGE_W - 30 * MM:
         size -= 1
     spaced(c, PAGE_W / 2, CAL_H * (1 - 45 / 105), title, font, size, 4 * spacing)
-    spaced(c, PAGE_W / 2, CAL_H * (1 - 70 / 105), str(year), f_reg, 42, 10)
+    spaced(c, PAGE_W / 2, CAL_H * (1 - 70 / 105), str(year), f_reg, min(42 * title_scale, (CAL_H * 25 / 105 - 4 * MM) / 0.73), 10)  # stays below the title
 
 
 def wrap(c, parts, font, size, width):
@@ -515,19 +515,18 @@ def wrap(c, parts, font, size, width):
     return lines
 
 
-def fit_calendar(c, notes, font, width, first_y, weeks):
+def fit_calendar(c, notes, font, width, first_y, weeks, size=8.5):
     """(note lines, note size, row height) so that the weeks and all notes fit below first_y, the baseline of the first week."""
-    size = 8.5
     while True:
         lines = wrap(c, notes, font, size, width)
         notes_top = 5 * MM + max(0, len(lines) - 1) * size * 1.25 + (0.75 * size if lines else 0)
         rowh = min(9 * MM, (first_y - notes_top - 4 * MM) / (weeks - 1))
-        if (rowh >= 5 * MM and (len(lines) <= 3 or size <= 5)) or size <= 3:
+        if (rowh >= (7 if size > 8.5 else 5) * MM and (len(lines) <= 3 or size <= 5)) or size <= 3:
             return lines, size, rowh
         size -= 0.5
 
 
-def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold):
+def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold, title_scale=1, text_scale=1):
     draw_frame(c, bg, art_dir)
     photos = images_in(art_dir, month_dir(month), 12)
     if photos:
@@ -537,13 +536,13 @@ def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold
     weekday = HexColor(colors["weekday"]) if colors.get("weekday") else None  # not chosen: grey names, dark numbers
     c.setFillColor(ink)
     font, factor, spacing, case = title_style(title_font)
-    spaced(c, PAGE_W / 2, CAL_H * (1 - 17 / 105), case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor, 6 * spacing)
+    spaced(c, PAGE_W / 2, CAL_H * (1 - 17 / 105), case(f"{MONTHS[month - 1]}  {year}"), font, 26 * factor * min(title_scale, max(1, CAL_H / (105 * MM) * (1.9 if spacing else 1.6))), 6 * spacing)  # a small calendar has less room above
 
     colw = 33 * MM
     gx = (PAGE_W - 7 * colw - 20 * MM) / 2  # seven days plus the week numbers
     rights = [gx + i * colw + 24 * MM for i in range(7)]
     head_y = CAL_H * (1 - 29 / 105)
-    c.setFont(f_reg, 9)
+    c.setFont(f_reg, 9 * text_scale)
     for i, wd in enumerate(WEEKDAYS):
         c.setFillColor(sunday if i == 6 else weekday or grey)
         c.drawRightString(rights[i], head_y, wd)
@@ -551,8 +550,8 @@ def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold
     weeks = calendar.Calendar().monthdatescalendar(year, month)
     notes = [f"{d.day} {name}" for week in weeks for d in week if d.month == month for name, _ in ev.get(d, [])]
     top = CAL_H * (1 - 39 / 105)
-    lines, size, rowh = fit_calendar(c, notes, f_reg, PAGE_W - 2 * gx, top, len(weeks))
-    day_size = min(17, rowh / MM * 2.4)
+    lines, size, rowh = fit_calendar(c, notes, f_reg, PAGE_W - 2 * gx, top, len(weeks), 8.5 * text_scale)
+    day_size = min(17 * text_scale, rowh / MM * 2.4, (head_y - top) / MM * 2.9)
     for r, week in enumerate(weeks):
         y = top - r * rowh
         for i, d in enumerate(week):
@@ -564,7 +563,7 @@ def draw_page(c, year, month, ev, bg, colors, art_dir, title_font, f_reg, f_bold
             c.setFont(f_bold if holiday else f_reg, day_size)
             c.drawRightString(rights[i], y, str(d.day))
         c.setFillColor(grey)
-        c.setFont(f_reg, 10)
+        c.setFont(f_reg, min(10 * text_scale, day_size))
         c.drawString(rights[6] + 14 * MM, y, f"KW {week[0].isocalendar()[1]}")
 
     c.setFillColor(ink)
@@ -589,6 +588,7 @@ def render_pdf(project, pages, img_root, preview=False):
     colors = {**DEFAULT_COLORS, **(project.get("colors") or {})}
     chosen = project.get("fonts") or {}
     f_reg, f_bold = fonts(chosen.get("text"))
+    title_scale, text_scale = ((project.get("font_sizes") or {}).get(k, 100) / 100 for k in ("title", "text"))
     ev = events_for(year, project["holidays"])
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(PAGE_W + 2 * BLEED, PAGE_H + 2 * BLEED))
@@ -600,9 +600,9 @@ def render_pdf(project, pages, img_root, preview=False):
         c.translate(BLEED, BLEED)  # drawing code works in trimmed-page coordinates
         bg = background_for(project, p)
         if p == "cover":
-            draw_cover(c, year, project["name"], bg, img_root, chosen.get("title"), f_reg)
+            draw_cover(c, year, project["name"], bg, img_root, chosen.get("title"), f_reg, title_scale)
         else:
-            draw_page(c, year, int(p), ev, bg, colors, img_root, chosen.get("title"), f_reg, f_bold)
+            draw_page(c, year, int(p), ev, bg, colors, img_root, chosen.get("title"), f_reg, f_bold, title_scale, text_scale)
         c.showPage()
     c.save()
     return buf.getvalue()

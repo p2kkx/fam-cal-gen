@@ -65,6 +65,10 @@ const open = name => [...doc().querySelectorAll("#nav button")].find(b => b.text
   await until(() => !win().calGen.previewPending(), "calendar height rendered", 60000);
   if (look() === before) throw new Error("the preview must show the new calendar height");
   if (Math.abs(app().layouts["03"][0].cy - 113.5) > 0.01) throw new Error("hand-placed photo must keep its relative height");
+  const size = doc().getElementById("size-title"), rendersBefore = win().calGen.renders();
+  size.value = "120"; fire(size, "input");
+  await until(() => app().font_sizes?.title === 120 && doc().getElementById("size-title-label").textContent === "120 %", "title size saved");
+  await until(() => win().calGen.renders() > rendersBefore && !win().calGen.previewPending(), "the font size re-renders the page already shown");
   const year = doc().getElementById("project-year");
   year.value = "2028"; fire(year);
   await until(() => app().year === 2028, "year changed");
