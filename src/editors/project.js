@@ -1,7 +1,7 @@
 import { loadHolidays, holidaysCurrent } from "../holidays_sync.js";
 import { esc } from "../dom.js";
 import { DEFAULT_COLORS } from "../store.js";
-import { toggleSidebarSide } from "../resizer.js";
+import { toggleSidebarSide, toggleTheme, themeLabel } from "../resizer.js";
 import { area, calHeight } from "../photos/layout.js";
 import { templateOf, templateItems, templatesFor } from "../photos/templates.js";
 
@@ -37,7 +37,7 @@ export const projectSection = {
             <p class="actions"><button id="reset-colors">Farben zurücksetzen</button></p>
           </fieldset>
         </div>
-        <p><button id="toggle-side">Seitenleiste nach links/rechts</button></p>
+        <p><button id="toggle-side">Seitenleiste nach links/rechts</button> <button id="toggle-theme">${themeLabel()}</button></p>
       </div>`;
     const fill = () => { for (const k of ["weekday", "accent"]) box.querySelector(`#${k}`).value = ({ ...DEFAULT_COLORS, ...project.colors })[k].toLowerCase(); };
     fill();
@@ -88,5 +88,6 @@ export const projectSection = {
       }, 500);
     };
     box.querySelector("#toggle-side").onclick = toggleSidebarSide;
+    box.querySelector("#toggle-theme").onclick = e => { e.target.textContent = toggleTheme(); };
   },
 };

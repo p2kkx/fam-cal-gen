@@ -34,7 +34,7 @@ export const backgroundSection = {
       </div>
       <fieldset class="group"><legend>Eigenes Bild</legend>
         ${bg.image ? `<div id="bg-crop"></div><p class="actions"><button id="bg-remove">Bild entfernen</button></p>`
-          : `<p class="actions"><label class="link">Bild hochladen …<input id="bg-file" type="file" accept="image/*" hidden></label></p>`}
+          : `<p class="actions"><label class="link">Bild hochladen …<input id="bg-file" type="file" accept="image/*" class="visually-hidden"></label></p>`}
       </fieldset>
       <fieldset class="group"><legend>Muster</legend>
         <div id="patterns">${Object.entries(PATTERNS).map(([k, v]) => `<button data-pattern="${k}" class="${!bg.image && k === bg.pattern ? "active" : ""}">
